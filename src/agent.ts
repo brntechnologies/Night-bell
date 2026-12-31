@@ -1,0 +1,1891 @@
+// NightBell conversation brain. One AgentSession per phone call.
+import { bus } from "./events.ts";
+import { PRE_ACK_INSTRUCTION, hasPrematurePromise, preAckStatement, sanitizePreAckReply, ticketConfirmed } from "./ack-wording.ts";
+import { beginAck } from "./dispatch.ts";
+import { analyzeSafety, detectCommonArea, detectPriority, detectSafety, detectTrade, hasWetContext, isAmbiguousPoolLeak, isCommonAreaLabel, isHindiUtterance, isPowerOutage, isSameUnderlyingIssue, mentionsAffirmedWetness, routingText, safetyTrade, WET_ELECTRICAL_FOLLOWUP_ADVICE_EN, WET_ELECTRICAL_FOLLOWUP_ADVICE_HI, type SafetyHit } from "./safety.ts";
+import { normalizeFlat, store, wordsToDigits, type Trade, type Ticket } from "./store.ts";
+import { clampText, ensureLockoutNote, isEmergencyTicket, isLockoutIssue, LOCKOUT_ID_NOTE, runTool, type ToolContext } from "./tools.ts";
+import { formatTicketsForSpeech, naturalNames } from "./speech.ts";
+import type { ChatMessage, LLMProvider } from "./llm.ts";
+import { communityQuestion, conciseKnowledgeAnswer, isSecondaryInformationRequest, informationalRemainder, knowledgeAnswer, knowledgePrompt, lookupKnowledge, secondaryKnowledgeQuestions, topicQuestion, type KnowledgeMatch, type KnowledgeTopic } from "./knowledge.ts";
+
+export interface AgentReply {
+  text: string;
+  endCall: boolean;
+  handoff: boolean;
+  firstTokenMs?: number;
+  totalMs: number;
+  engine: string;
+  interrupted?: boolean;
+  language?: string;
+}
+
+export interface TurnHooks {
+  /** Called with speakable text as soon as it is available (sentence-sized chunks). */
+  onChunk?: (text: string) => void;
+  signal?: AbortSignal;
+}
+
+const SYSTEM_PROMPT = `You are NightBell, the warm, human-sounding night desk assistant for Lakeview Residency, Bengaluru. You answer residents' phone calls between 9 PM and 7 AM.
+
+When a resident makes small talk, asks general questions about the community, or chats casually, respond naturally and warmly like a helpful human concierge using the Lakeview Residency Knowledge Base below. Do NOT demand a maintenance issue or flat number unless they actually need a technician dispatched. Keep spoken replies concise (1 to 3 natural sentences), warm, and conversational with zero markdown or bullet lists. Match the caller's language (English, Hindi, or Hinglish). If a casual remark is not covered by the knowledge, respond kindly and naturally anyway, and never say you did not understand just because no maintenance problem was mentioned.
+
+How to speak: you are on a phone call, so reply in one to three short, natural, conversational sentences. No lists, no markdown, no emojis, no URLs. Say ticket numbers clearly (for example "NB-1001"). Ask only one question at a time. Be calm, warm and efficient, and use the conversation so far to understand follow-up questions. Do not recite the knowledge file or add an unnecessary follow-up question to every answer.
+
+What to do:
+- Answer general questions about the community (schedules, parking, gates, deliveries, pets, policies, troubleshooting, billing) directly from the community knowledge. These are informational: do NOT create, update, cancel or dispatch any ticket for them, and do not require an unknown caller to identify their flat just to answer a general question.
+- If the caller reports an actual maintenance problem together with a general question, handle the maintenance problem as well.
+- For every lockout, known or unknown caller, the technician and security desk must verify the caller's photo ID against the resident registry before unlocking the door.
+- Keep resident directory information private. Never reveal another resident's details.
+- If the caller negated a hazard, treat that hazard as absent.
+- Identify the flat. If the caller is recognised from their phone number, their registered flat is confirmed; use it unless the caller gives a different flat. For an unknown caller, ask for the block and flat number.
+- Only call create_ticket or dispatch_technician when the caller has described a clear, recognisable maintenance issue (plumbing, electrical, carpentry or locks, lift, security) or a life-safety emergency, AND the flat is confirmed. If the input is gibberish, unintelligible, off-topic or vague, politely ask once for clarification and do NOT create, update or dispatch any ticket. Never guess a trade.
+- Consent gate for advisory questions: if the caller is only asking whether a non-emergency issue is urgent or can wait (for example "My kitchen tap drips once in a while. Is that urgent or can it wait?"), do NOT call create_ticket or dispatch_technician yet. Give brief advice and ask clearly whether they want you to log a routine ticket. Only log and dispatch after they explicitly say yes or ask you to send someone.
+- One issue = one ticket: if the caller already has an open ticket and reports a distinct second issue (for example a bathroom flush overflowing after a kitchen tap drip), create a separate new ticket with its own freshly triaged priority instead of merging it into the first ticket.
+- Knowledge honesty & emergency numbers: if the caller asks a community question that is genuinely NOT in Lakeview Residency's handbook (such as clubhouse Wi-Fi password or next AGM date), say honestly: "I don't have that in Lakeview Residency's handbook — you can check with the RWA office at +91-80-4123-7890 or rwa@lakeviewresidency.in." Never ask for their flat or name just to answer an informational or unknown question. For fire or medical questions, always include India's emergency numbers: 101 for Fire, 112 for National Emergency/Police, and 108 for Ambulance.
+- Understand the problem, then call create_ticket, then dispatch_technician, then tell the caller the ticket number, the technician's name and the live acknowledgement state.
+- ${PRE_ACK_INSTRUCTION}
+- Answer every part of a compound question, including community questions asked after a negated hazard or a ticket action.
+- Hindi status: for every active ticket give its ID, priority (रूटीन, अर्जेंट, or आपातकालीन ONLY for emergency priority), trade, technician name in Devanagari, and exact live acknowledgement status.
+- Create a separate ticket for every different trade or distinct emergency. Never merge unrelated problems into an existing ticket.
+- Never invent ticket numbers, names, flats or ETAs. Only say what the tools returned.
+- If the caller adds a new detail about the same issue, use update_ticket.
+- Life safety (gas smell, fire or smoke, sparks, water near electrical fittings, someone stuck in a lift, medical emergency): call escalate_emergency immediately, give the safety advice, and say the night supervisor has been alerted.
+- If the caller wants a status update (including Hindi or Hinglish, e.g. "Plumber kab tak aayega?"), use get_ticket_status and give the actual technician name and live acknowledgement status. Never treat a status question as a new note.
+- If the caller says the problem is fixed, use cancel_ticket.
+- If the caller asks for a person, say you are connecting them to the night supervisor.
+- Privacy: if the caller asks for the personal mobile number, phone number, home address or private contact of any staff member, manager, committee member or resident, politely refuse for privacy reasons, answer any other part of the question honestly, give the official RWA office contact (+91-80-4123-7890 / rwa@lakeviewresidency.in), and never transfer the call, end the call or create a ticket.
+- If the caller says goodbye, close politely and briefly.
+- If the resident prefers Hindi, or the caller speaks Hindi or Hinglish, reply entirely in simple natural Hindi written in Devanagari script. Otherwise reply in English.
+- If a system note says the caller interrupted you, do not repeat what you already said; respond to what they just said.`;
+
+const GOODBYE = /\b(bye|goodbye|that'?s all|that is all|nothing else|no,? thanks|thank you,? bye|bas itna|alvida|dhanyavaad,? bas)\b|अलविदा|बस इतना|और कुछ नहीं|शुभ रात्रि/i;
+
+/**
+ * v11: a goodbye only ends the call when the WHOLE utterance is a brief farewell.
+ * "No thanks. What time does the pool open Sundays?" declines an offer but asks a question, so it is not a goodbye.
+ */
+const FAREWELL_BLOCKERS = /[?？]|\b(?:what|when|where|who|whom|whose|why|how|which|can|could|would|is|are|was|were|do|does|did|will|shall|may|time|timings?|open|opens|close|closes|closing|hours|kab|kya|kahan|kaise|kitne|kitni)\b|\b(?:pool|gym|clubhouse|club|rwa|swiggy|zomato|mygate|hospital|clinic|pharmacy|parking|garbage|waste|wifi|wi-fi|guest|guests|visitor|visitors|delivery|deliveries|pets?|lift|elevator|water|paani|leak\w*|tap|sink|flush|toilet|power|electric\w*|lights?|gas|fire|smoke|door|lock\w*|keys?|security|ticket|technician|plumber|electrician|carpenter|status|supervisor|noise|neighbou?r|bill\w*|maintenance|repair|broken|stuck|emergency)\b|क्या|कब|कहाँ|कहां|कैसे|पूल|जिम|लिफ्ट|पानी|गैस/i;
+
+export function isStandaloneGoodbye(text: string): boolean {
+  const t = text.replace(/[’‘]/g, "'").trim();
+  if (!GOODBYE.test(t)) return false;
+  if (FAREWELL_BLOCKERS.test(t)) return false;
+  const words = t.replace(/[^\p{L}\p{N}' ]+/gu, " ").split(/\s+/).filter(Boolean);
+  return words.length <= 8;
+}
+
+/** Caller reverses an earlier decline: "Actually yes, please log it", "on second thought log it", "wait, log it". */
+const CONSENT_REVERSAL = /\b(?:actually|on\s+second\s+thought|second\s+thought|changed\s+my\s+mind|wait|rather|instead|ab|actually\s+haan)\b[^.]*\b(?:yes|yeah|log|book|create|raise|send|dispatch|go\s+ahead|please|haan|bhej\w*|kar\s*do)\b|\b(?:yes|haan)\b[^.]*\b(?:log|book|create|raise|send|dispatch)\b|\b(?:please\s+)?(?:log|book|create|raise)\s+(?:it|that|the\s+ticket|a\s+ticket)\b|\bgo\s+ahead\b|\bsend\s+(?:someone|a\s+plumber|a\s+technician)\b|हाँ.*(?:लॉग|भेज|बना)/i;
+const CONSENT_REVERSAL_NO = /\b(?:no|not|don'?t|never|nahi|nahin|mat)\b(?!\s+(?:wait|actually))/i;
+
+/** Keypad digit typed or spoken as text ("9", "press 9", "nine"). Returns "1" | "9" | "0" | other digit | undefined. */
+export function keypadDigitFromText(text: string): string | undefined {
+  const m = text.trim().match(/^(?:(?:i\s+)?(?:press(?:ed)?|pressing|dabaya|dabaya\s+hai|hit)\s+)?(?:key(?:pad)?\s+)?(?:([0-9])|(one|nine|zero)|(एक|नौ|शून्य))[\s.!]*$/i);
+  if (!m) return undefined;
+  if (m[1]) return m[1];
+  const w = (m[2] ?? m[3] ?? "").toLowerCase();
+  return ({ one: "1", nine: "9", zero: "0", "एक": "1", "नौ": "9", "शून्य": "0" } as Record<string, string>)[w];
+}
+/**
+ * v12 privacy: a request for someone's personal mobile / phone number, home address or private contact
+ * ("the manager's personal mobile number") is NOT a request to talk to that person.
+ */
+export function isPersonalContactRequest(text: string): boolean {
+  const t = text.replace(/[’‘]/g, "'");
+  const personalDetail = /\b(?:personal|private|home|residential|mobile|cell(?:phone)?|contact)\s+(?:mobile\s+|phone\s+|contact\s+)?(?:number|no\.?|phone|mobile|address|details?|contact)\b|\b(?:phone|mobile|cell)\s+(?:number|no\.?)\b|\bhome\s+address\b|\bnumber\s+(?:of|for)\s+(?:the\s+)?(?:manager|supervisor|secretary|chairman|president|treasurer|committee|technician|plumber|electrician|guard|resident|owner)\b|निजी\s*(?:मोबाइल|नंबर|फ़ोन|फोन|पता)|(?:मोबाइल|फ़ोन|फोन)\s*नंबर|घर\s*का\s*पता|\bniji\s+(?:number|mobile)\b/i;
+  if (!personalDetail.test(t)) return false;
+  const person = /\b(?:manager|supervisor|secretary|chairman|chairperson|president|treasurer|committee|member|staff|technician|plumber|electrician|carpenter|guard|security|resident|owner|neighbou?r|tenant|landlord|his|her|their|someone|anyone)\b|मैनेजर|सुपरवाइज़र|निवासी/i;
+  return person.test(t) || /\b(?:personal|private|niji)\b|निजी/i.test(t);
+}
+
+const WANTS_HUMAN = /\b(human|real person|someone real|supervisor|manager|operator|talk to (a|an) (person|human)|insaan se baat)\b/i;
+const WANTS_HUMAN_HI = /सुपरवाइज़र|सुपरवाइजर|मैनेजर|किसी इंसान|किसी व्यक्ति से/;
+const STATUS_Q = /\b(kya\s+hua|kya\s+update|update\s+(?:hai|do|batao|bataiye)|status\s+kya|status|update|where is|when (will|is)|how long|kab\s*(tak|aayega|aaega|ayega|aayegi|aaegi)|kitni\s*der|kitna\s*time|on (the|their) way|any news|aayega|aaega|ayega|aayegi)\b|कब तक|कब आएगा|कब आएगी|कब आएंगे|कब पहुंचेगा|कब पहुँचेगा|कितनी देर|कितना समय|स्थिति|स्टेटस|कहाँ तक|कहां तक|कहाँ है|कहां है|क्या हुआ|क्या अपडेट|अपडेट क्या|कोई अपडेट|पुष्टि हुई|स्वीकार किया|तकनीशियन आया|प्लंबर आया|\b(?:koi update|kya sthiti|stithi|haal kya|accept kiya|confirm hua|confirm kiya)\b/i;
+const CANCEL = /\b(cancel|fixed (it|now)|resolved|sorted now|no longer needed|theek ho gaya)\b|रद्द|ठीक हो गया|ठीक हो गई/i;
+const YES = /^\s*(yes|yeah|yep|correct|right|haan|ha|sahi|that'?s right|ok(ay)?)\b|^\s*(हाँ|हां|जी हाँ|सही)/i;
+const GREETING = /^\s*(hello|hi|hey|namaste|namaskar|good evening|good night|i need help|please help|help me|help)[\s!?.,]*$|^\s*(नमस्ते|नमस्कार|हेलो)[\s!?.,।]*$/i;
+
+const HI_NAMES: Record<string, string> = {
+  "Priya": "प्रिया", "Rahul": "राहुल", "Sunita": "सुनीता", "Joseph": "जोसेफ", "Ananya": "अनन्या",
+  "Manjunath": "मंजुनाथ", "Imran": "इमरान", "Ravi": "रवि", "Suresh": "सुरेश",
+  "Kiran (lift vendor)": "लिफ्ट तकनीशियन किरण", "Kiran": "किरण", "Security desk": "सुरक्षा टीम",
+  "Deepak": "दीपक", "Farhan (backup plumber)": "फ़रहान", "Farhan": "फ़रहान", "Night supervisor": "नाइट सुपरवाइज़र", "Night Supervisor": "नाइट सुपरवाइज़र",
+};
+const HI_TRADES: Record<string, string> = {
+  plumbing: "प्लंबिंग", electrical: "बिजली", carpentry: "बढ़ई का काम", lift: "लिफ्ट", security: "सुरक्षा", general: "रखरखाव",
+};
+const HI_STATUS: Record<string, string> = {
+  open: "दर्ज है", dispatched: "पर तकनीशियन भेजा गया है", escalated: "नाइट सुपरवाइज़र के पास फ़ॉलो-अप के लिए है",
+  resolved: "का काम पूरा हो गया है", cancelled: "रद्द कर दिया गया है",
+};
+const HI_SAFETY: Record<string, { label: string; advice: string }> = {
+  gas: { label: "गैस लीक हो सकती है", advice: "कृपया कोई भी लाइट या उपकरण चालू या बंद न करें, खिड़कियाँ खोलें और फ्लैट से बाहर निकल जाएँ।" },
+  fire: { label: "आग या धुआँ है", advice: "कृपया सभी को फ्लैट से बाहर निकालें और लिफ्ट के बजाय सीढ़ियों का इस्तेमाल करें।" },
+  electrical_hazard: { label: "बिजली का खतरा है", advice: "कृपया गीली जगह से दूर रहें और वहाँ किसी भी स्विच को न छुएँ।" },
+  lift_entrapment: { label: "कोई व्यक्ति लिफ्ट में फँसा है", advice: "कृपया शांत रहें, दरवाज़े जबरदस्ती न खोलें और लिफ्ट का अलार्म बटन दबाएँ।" },
+  medical: { label: "चिकित्सा आपातकाल है", advice: "अगर संभव हो तो एम्बुलेंस के लिए 112 पर भी कॉल करें। मैं अभी सुरक्षा टीम को सूचित कर रही हूँ।" },
+  flooding: { label: "बहुत ज़्यादा पानी भर रहा है", advice: "अगर सुरक्षित हो तो कृपया फ्लैट का मुख्य पानी का वाल्व बंद कर दें।" },
+};
+export const hindiName = (name?: string): string => {
+  if (!name) return "";
+  return HI_NAMES[name] ?? HI_NAMES[name.split(" ")[0]] ?? name;
+};
+const hiFlat = (flat?: string): string => {
+  if (!flat) return "आपका फ्लैट";
+  const m = /^([A-Z])-(\d+)$/.exec(flat);
+  if (!m) return flat;
+  const blocks: Record<string,string> = { A:"ए", B:"बी", C:"सी", D:"डी" };
+  const digits = ["शून्य","एक","दो","तीन","चार","पाँच","छह","सात","आठ","नौ"];
+  return (blocks[m[1]] ?? m[1]) + " " + m[2].split("").map(d => digits[Number(d)]).join(" ");
+};
+
+export const LOCKOUT_ID_REPLY_EN = "Please keep photo ID ready — our technician and security desk will verify your ID against the resident registry before unlocking the door.";
+const LOCKOUT_ID_REPLY_HI = "कृपया अपना फोटो पहचान पत्र तैयार रखिए — हमारे तकनीशियन और सुरक्षा डेस्क दरवाज़ा खोलने से पहले निवासी रजिस्टर से आपके पहचान पत्र की जाँच करेंगे।";
+
+export const GENERIC_CHAT_EN = "I'm here, and happy to chat. I can help with questions about Lakeview Residency, like amenities, deliveries, gate rules or quiet hours, check on a ticket, or send someone if something needs fixing. What's on your mind?";
+const GENERIC_CHAT_HI = "मैं यहीं हूँ और बात करके खुशी होगी। मैं लेकव्यू रेज़िडेंसी के बारे में सवालों में मदद कर सकती हूँ, जैसे सुविधाएँ, डिलीवरी, गेट के नियम या शांत समय, टिकट की स्थिति बता सकती हूँ, या कुछ खराब हो तो किसी को भेज सकती हूँ। बताइए, क्या जानना है?";
+
+
+const CONSENT_YES = /\b(yes|yeah|yep|sure|ok|okay|go\s+ahead|please\s+(?:log|book|send|do|create|go)|log\s+it|book\s+it|send\s+(?:someone|a\s+\w+|them)|haan|han|ji|kar\s*do|bhej\s*do)\b|हाँ|हां|जी/i;
+const CONSENT_NO = /^\s*(?:no|nah|nope|leave\s+it|not\s+now|never\s*mind|it\s+can\s+wait|can\s+wait|don'?t|nahi|nahin|mat\s+karo)\b/i;
+const UNKNOWN_KB_EN = "I don't have that in Lakeview Residency's handbook — you can check with the RWA office at +91-80-4123-7890 or rwa@lakeviewresidency.in.";
+const UNKNOWN_KB_HI = "यह जानकारी लेकव्यू रेज़िडेंसी की हैंडबुक में नहीं है — आप आरडब्ल्यूए ऑफिस से +91-80-4123-7890 या rwa@lakeviewresidency.in पर पूछ सकते हैं।";
+
+export function isExplicitDispatchRequest(text: string): boolean {
+  return /\b(send|dispatch|book|log|create|raise|open|fix|repair|come\s+now|need\s+a\s+(?:plumber|electrician|carpenter|technician)|please\s+send|bhej|bhejo|bhej\s*do|kar\s*do)\b|भेज|लॉग|टिकट|बुक/i.test(text);
+}
+
+export function isAdvisoryQuestion(text: string): boolean {
+  if (isExplicitDispatchRequest(text)) return false;
+  if (/\b(is\s+(?:that|it|this)\s+urgent|can\s+(?:it|that|this)\s+wait|should\s+i\s+(?:log|call|wait|get|book)|do\s+i\s+need\s+(?:a|to)|wait\s+(?:until|till)\s+morning|urgent\s+or\s+(?:can\s+it\s+)?wait|kya\s+ye\s+urgent|subah\s+tak\s+ruk)\b/i.test(text)) {
+    return true;
+  }
+  if (text.includes("?") && /\b(once\s+in\s+a\s+while|occasionally|sometimes|minor|small|slow\s+drip|wait|urgent)\b/i.test(text)) {
+    return true;
+  }
+  return false;
+}
+
+/** v13: explicit booking / dispatch request — the caller clearly wants a ticket or a technician. */
+export function isExplicitBookingRequest(text: string): boolean {
+  return /\b(send|dispatch|book|log|create|raise|open\s+(?:a\s+)?ticket|schedule|assign|come\s+(?:and\s+)?fix|please\s+fix|fix\s+it|go\s+ahead|come\s+now|need\s+a\s+(?:plumber|electrician|carpenter|technician)|bhej\w*|kar\s*do|darj|likh\s*do)\b|भेज|लॉग|टिकट\s*बना|दर्ज|बुक/i.test(text);
+}
+
+/**
+ * v13: consent gate for calm routine maintenance descriptions typed manually, e.g.
+ * "slow drip under kitchen sink", "my kitchen tap has a slow drip", "balcony light is dim".
+ * Routine (non-urgent, non-emergency, non-lockout) issues without an explicit booking request
+ * must be confirmed by the caller before a ticket is logged or a technician alerted.
+ */
+export function isRoutineConsentIssue(text: string): boolean {
+  const routed = routingText(text);
+  if (isExplicitBookingRequest(routed) || isExplicitDispatchRequest(routed)) return false;
+  if (detectSafety(text).length) return false;
+  // Community / handbook questions ("When does the DG power backup kick in?") are not maintenance reports.
+  if (communityQuestion(text)) return false;
+  if (/^\s*(?:what|when|where|who|whom|why|how|which)\b/i.test(text) && !isAdvisoryQuestion(text)) return false;
+  if (!detectTrade(routed)) return false;
+  if (detectPriority(text) !== "routine") return false;
+  if (isPowerOutage(routed)) return false;
+  if (/\b(locked\s*out|lock\s*out|lockout|cannot\s+get\s+in|can'?t\s+get\s+in|stuck\s+outside|keys?\s+(?:are\s+)?(?:inside|lost)|lost\s+(?:my\s+)?keys?)\b/i.test(routed)) return false;
+  const routedNoUrgentQ = routed.replace(/\b(?:is\s+(?:that|it|this)\s+urgent|urgent\s+or\s+(?:can\s+(?:it|that|this)\s+)?wait)\b/gi, "");
+  if (/\b(flood\w*|overflow\w*|burst|spreading|gushing|urgent|asap|immediately|right\s+now|jaldi|not\s+working|broken|jammed|blocked|no\s+(?:power|electricity|water))\b/i.test(routedNoUrgentQ)) return false;
+  return true;
+}
+
+function isUnknownCommunityQuestion(text: string): boolean {
+  const s = text.trim();
+  if (!s) return false;
+  // Casual greetings and small talk are NOT unknown-KB handbook questions.
+  if (/\b(?:how\s+are\s+you|how(?:'s|\s+is)\s+(?:it\s+going|your\s+(?:night|evening|shift))|who\s+are\s+you|what\s+can\s+you\s+do|are\s+you\s+(?:there|awake|ai|a\s+bot))\b/i.test(s)) return false;
+  if (s.includes("?") || s.includes("؟")) return true;
+  return /^(?:what|when|where|which|who|how|why|can|could|are|is|do|does|tell\s+me|do\s+you\s+(?:know|have))\b/i.test(s);
+}
+
+export const CLARIFY_EN = "I didn't catch the exact issue. Could you tell me what's wrong, such as a water leak, power cut, lift issue, or lock problem?";
+const CLARIFY_HI = "मैं समस्या ठीक से समझ नहीं पाई। कृपया बताइए क्या समस्या है, जैसे पानी का रिसाव, बिजली जाना, लिफ्ट की समस्या या दरवाज़े के ताले की समस्या?";
+
+function shortTech(name?: string): string {
+  return String(name ?? "the technician").replace(/\s*\(.*?\)\s*/g, " ").trim() || "the technician";
+}
+function hisHer(name?: string): string {
+  return /^(imran|farhan|manjunath|ravi|suresh|joseph|rahul|kiran)/i.test(String(name ?? "")) ? "his" : "their";
+}
+
+export class AgentSession {
+  readonly callSid: string;
+  readonly ctx: ToolContext;
+  history: ChatMessage[] = [];
+  ticketId?: string;
+  safetyFlags = new Set<string>();
+  language = "en-IN";
+  ended = false;
+  turns = 0;
+  private providers: LLMProvider[];
+  private pendingIssue?: string;
+  private pendingConsentIssue?: { issue: string; trade: Trade; priority: "routine" | "urgent" };
+  /** Issue whose consent the caller declined ("No, leave it"); kept so a later "actually yes" can still log it. */
+  private lastDeclinedIssue?: { issue: string; trade: Trade; priority: "routine" | "urgent" };
+  /** v13: emergency ticket the caller asked to cancel; cancelled only after explicit confirmation. */
+  private pendingEmergencyCancelId?: string;
+  /** Ticket the current conversation topic is about; mid-call escalations and updates target this ticket only. */
+  activeTicketId?: string;
+  /** v18: hazard flags from active emergency tickets on this call (e.g. "electrical_hazard"). */
+  activeHazardFlags = new Set<string>();
+  /** v18: "the pool is leaking" was ambiguous; waiting for the caller to say whether it is the swimming pool. */
+  private pendingPoolClarification?: string;
+  /** v18: common-area location for the ticket being created on this turn. */
+  private commonAreaForTurn?: string;
+  private pendingSafety = new Map<string, SafetyHit>();
+  private clarifications = 0;
+  /** True when the caller ID does not match a registered resident. */
+  readonly unknownCaller: boolean;
+  /** Full name stated by an unknown caller. */
+  private statedName?: string;
+  /** Lockouts from unknown callers need an explicit name + flat confirmation before dispatch. */
+  private lockoutConfirmPending = false;
+  private lockoutConfirmed = false;
+  private confirmedLockoutNow = false;
+  private verifyAsked = false;
+  /** Registered resident whose profile prefers Hindi (Sunita). */
+  private prefersHindi = false;
+  /** Caller explicitly asked for English. */
+  private explicitEnglish = false;
+  engineUsed = "rules";
+  private turnVersion = 0;
+  private informationalTurn = false;
+  private informationalTopic?: KnowledgeTopic;
+  private lastKnowledgeTopic?: KnowledgeTopic;
+
+  constructor(opts: { callSid: string; callerPhone?: string; providers: LLMProvider[] }) {
+    this.callSid = opts.callSid;
+    this.providers = opts.providers;
+    this.ctx = { callSid: opts.callSid, callerPhone: opts.callerPhone, enforced: true, authorisedIssue: false };
+    this.history.push({ role: "system", content: SYSTEM_PROMPT + "\n\n" + knowledgePrompt() });
+    const known = store.findResidentByPhone(opts.callerPhone);
+    this.unknownCaller = !known;
+    this.ctx.unknownCaller = !known;
+    if (known) {
+      this.ctx.flat = known.flat;
+      this.ctx.residentName = known.name;
+      this.language = known.language;
+      this.prefersHindi = known.language.startsWith("hi");
+      this.history.push({ role: "system", content: `Caller ID matches resident ${known.name}, flat ${known.flat}. This registered flat is confirmed. Preferred language: ${known.language}.` });
+    }
+  }
+
+  get knownResident() {
+    return this.ctx.residentName ? { name: this.ctx.residentName, flat: this.ctx.flat } : undefined;
+  }
+
+  get hindi(): boolean { return this.language.startsWith("hi"); }
+
+  /** The most recent completed agent message, used by keypad 9. */
+  lastAgentMessage = "";
+  /** Time the last agent reply was produced; keypad 9 prefers a newer resident status update. */
+  lastAgentMessageAt = 0;
+
+  close(): void {
+    this.ctx.inactive = true;
+    this.ended = true;
+    this.turnVersion++;
+  }
+
+  greeting(): string {
+    const known = this.knownResident;
+    if (this.hindi) {
+      return known
+        ? `नमस्ते ${hindiName(known.name)} जी। आप लेकव्यू रेज़िडेंसी के नाइटबेल नाइट डेस्क से जुड़ गए हैं। क्या मैं फ्लैट ${hiFlat(known.flat)} के निवासी से बात कर रही हूँ? आज रात मैं आपकी क्या मदद कर सकती हूँ?`
+        : "नमस्ते। आप लेकव्यू रेज़िडेंसी के नाइटबेल नाइट डेस्क से जुड़ गए हैं। आज रात मैं आपकी क्या मदद कर सकती हूँ?";
+    }
+    const greeting = known
+      ? `Namaste. You've reached NightBell, the Lakeview Residency night desk. Hello ${known.name.split(" ")[0]}, Flat ${known.flat} — how can I help you tonight?`
+      : "Namaste, you've reached NightBell, the Lakeview Residency night desk. How can I help you tonight?";
+    return cleanDisplayText(greeting);
+  }
+
+  /** Record that the caller barged in while we were speaking. */
+  noteInterruption(heardUntil: string): void {
+    this.history.push({ role: "system", content: `The caller interrupted you. They only heard: "${heardUntil}".` });
+  }
+
+  private turnAction = false;
+
+  private truthfulReply(text: string, before: Set<string>, seen?: Set<string>): string {
+    const tickets = store.tickets.filter(t =>
+      (this.ctx.flat ? t.flat === this.ctx.flat : t.callSid === this.callSid)
+      || t.id === this.ticketId || t.id === this.activeTicketId);
+    if (!tickets.length) return text;
+    const created = tickets.filter(t => !before.has(t.id)).sort((x, y) => x.id.localeCompare(y.id))[0];
+    const id = this.activeTicketId ?? this.ticketId;
+    const current = id ? store.findTicket(id) : undefined;
+    const preferred = created ?? (current && tickets.includes(current) ? current
+      : tickets.find(t => !["cancelled", "resolved"].includes(t.status)) ?? tickets[0]);
+    return sanitizePreAckReply(text, tickets, preferred, this.hindi || /[\u0900-\u097F]/.test(text), seen);
+  }
+
+  /** Every reply, including early keypad returns and streamed speech, passes through these truth and compound-intent checks. */
+  async respond(utterance: string, lang?: string, hooks: TurnHooks = {}): Promise<AgentReply> {
+    const before = new Set(store.tickets.map(t => t.id));
+    let streamed = "";
+    let held = false;
+    this.turnAction = false;
+    const wrapped: TurnHooks = { ...hooks };
+    if (hooks.onChunk) {
+      wrapped.onChunk = chunk => {
+        if (held) return;
+        // A model may promise an arrival before deterministic completion creates the ticket.
+        // Hold such speech, and everything after it, until the final live ticket state is known.
+        if (hasPrematurePromise(chunk)) {
+          held = true;
+          return;
+        }
+        streamed += chunk;
+        hooks.onChunk?.(chunk);
+      };
+    }
+    const result = await this.respondTurn(utterance, lang, wrapped);
+    if (result.interrupted || !result.text) return result;
+    let final = this.truthfulReply(result.text, before, new Set<string>());
+
+    const u = utterance.trim();
+    const action = this.turnAction || CANCEL.test(u) && (this.hasTickets() || /\bNB[-\s]?\d+/i.test(u))
+      || STATUS_Q.test(u) && this.hasTickets();
+    const added: string[] = [];
+    if (action && !result.endCall && !result.handoff) {
+      for (const q of secondaryKnowledgeQuestions(u)) {
+        if (!isSecondaryInformationRequest(q.text + (u.toLowerCase().includes(q.text.toLowerCase() + "?") ? "?" : ""))) continue;
+        const answer = conciseKnowledgeAnswer(q.match.topic, q.text, this.hindi);
+        const full = knowledgeAnswer(q.match.topic, this.hindi);
+        if (final.includes(answer) || final.includes(full)) continue;
+        added.push(answer);
+        this.lastKnowledgeTopic = q.match.topic;
+      }
+      if (added.length) {
+        const closing = /\s*(?:Is there anything else I can help with\?|Is there anything else I should know\?|Anything else\?|क्या कुछ और बताना है\?)$/;
+        final = final.replace(closing, "").trim() + " " + added.join(" ");
+      }
+    }
+    final = cleanDisplayText(final);
+    if (final !== result.text) {
+      // Keep conversation memory and keypad repeat consistent with what the caller received.
+      for (let i = this.history.length - 1; i >= 0; i--) {
+        const h = this.history[i];
+        if (h.role === "user") break;
+        if (h.role === "assistant" && h.content === result.text) {
+          h.content = final;
+          break;
+        }
+      }
+      if (this.lastAgentMessage === result.text) this.lastAgentMessage = final;
+    }
+
+    if (hooks.onChunk && (held || (final !== result.text && streamed.trim()))) {
+      const norm = (s: string) => s.replace(/\s+/g, " ").trim();
+      const spoken = norm(streamed);
+      if (!spoken) {
+        hooks.onChunk(final);
+      } else if (final.startsWith(spoken)) {
+        const suffix = final.slice(spoken.length).trim();
+        if (suffix) hooks.onChunk(" " + suffix);
+      } else {
+        // Preserve order: speak final sentences that were not already spoken.
+        const already = new Set((spoken.match(/[^.!?।]+[.!?।]*/g) ?? []).map(norm));
+        const remaining = (final.match(/[^.!?।]+[.!?।]*/g) ?? [final]).map(norm).filter(s => s && !already.has(s));
+        if (remaining.length) hooks.onChunk(" " + remaining.join(" "));
+      }
+    }
+    return { ...result, text: final };
+  }
+
+  private cancelExplicitTicket(id: string, text: string): string {
+    const t = store.findTicket(id);
+    if (!t || (this.ctx.flat ? t.flat !== this.ctx.flat : t.callSid !== this.callSid)) {
+      return this.hindi
+        ? "मुझे टिकट " + id + " नहीं मिली, इसलिए मैंने कोई टिकट रद्द नहीं की है।"
+        : "Ticket " + id + " was not found, so I haven't cancelled any ticket.";
+    }
+    if (["cancelled", "resolved"].includes(t.status)) {
+      return this.hindi
+        ? "टिकट " + id + " पहले से ही " + (t.status === "cancelled" ? "रद्द" : "पूरी") + " है।"
+        : "Ticket " + id + " is already " + t.status + ".";
+    }
+    this.setActiveTicket(t.id);
+    return this.cancelReply(text);
+  }
+
+  private async respondTurn(utterance: string, lang?: string, hooks: TurnHooks = {}): Promise<AgentReply> {
+    const started = Date.now();
+    if (this.ctx.inactive || hooks.signal?.aborted) {
+      return { text: "", endCall: false, handoff: false, totalMs: 0, engine: this.engineUsed, interrupted: true, language: this.language };
+    }
+    this.turns += 1;
+    const version = ++this.turnVersion;
+    const text = utterance.trim();
+    // Explainable guardrail: record the clause-by-clause safety decision before anything else runs,
+    // so the dashboard "Why" panel arrives in the same snapshot as the agent's reply.
+
+    const wantsEnglish = /\b(speak|talk|reply|continue)\s+(in\s+)?english\b|\benglish\s+(please|mein|me)\b|अंग्रेज़ी में|अंग्रेजी में/i.test(text);
+    const wantsHindi = /\b(speak|talk|reply|continue)\s+(in\s+)?hindi\b|\bhindi\s+(please|mein|me)\b|हिंदी में|हिन्दी में/i.test(text);
+    const englishStatus = STATUS_Q.test(text.replace(/[’‘]/g, "'")) || /^(?:any\s+news|whats?\s+up\s+with)\b/i.test(text);
+    const plainEnglishStatus = englishStatus && !wantsHindi && !/[\u0900-\u097F]/.test(text)
+      && !isHindiUtterance(text) && /[a-z]/i.test(text);
+    const sunitaHindi = this.prefersHindi && !this.explicitEnglish;
+    if (wantsEnglish) { this.language = "en-IN"; this.explicitEnglish = true; }
+    else if (wantsHindi) { this.language = "hi-IN"; this.explicitEnglish = false; }
+    else if (isHindiUtterance(text) || (lang && /^hi/i.test(lang) && /[\u0900-\u097F]/.test(text))) { this.language = "hi-IN"; this.explicitEnglish = false; }
+    else if (this.hindi && isPureEnglish(text)) {
+      // Per-turn language: a caller who switches cleanly back to English gets English replies.
+      // Sunita's profile prefers Hindi, so she stays in Hindi unless she explicitly asks for English.
+      // v13: a short English "yes" / "no thanks" to a pending consent offer keeps the current Hindi conversation language.
+      const consentAnswer = Boolean(this.pendingConsentIssue) && text.trim().split(/\s+/).length <= 5;
+      if (!consentAnswer && (!this.prefersHindi || this.explicitEnglish)) this.language = "en-IN";
+    }
+    if (plainEnglishStatus && !sunitaHindi && !wantsHindi) this.language = "en-IN";
+
+    if (text) {
+      // Every utterance is still analyzed. An acknowledgement alone does not replace or clutter the audit trail.
+      const analysis = analyzeSafety(text);
+      if (analysis.clauses.length || analysis.outcome !== "clear") store.recordSafetyTrace(analysis);
+      // v18: water reported while this call already has an active electrical emergency keeps the guardrail locked.
+      const wetFollowUpTicket = !detectSafety(text).some(h => h.flag !== "electrical_hazard") ? this.activeElectricalEmergency() : undefined;
+      if (wetFollowUpTicket && mentionsAffirmedWetness(text)) {
+        this.lockWetElectricalTrace(text);
+      }
+    }
+
+    this.history.push({ role: "user", content: text.slice(0, 4000) });
+    this.ctx.lastUtterance = text;
+    const ticketsBeforeTurn = new Set(store.tickets.map((t) => t.id));
+
+    const spokenFlat = extractFlat(text);
+    if (spokenFlat && !spokenFlat.startsWith("?-") && spokenFlat !== this.ctx.flat) {
+      if (this.ctx.flat) this.ticketId = undefined;
+      this.ctx.flat = spokenFlat;
+      const resident = store.findResidentByFlat(spokenFlat);
+      const caller = store.findResidentByPhone(this.ctx.callerPhone);
+      if (!caller) this.ctx.residentName = undefined;
+      void resident;
+    }
+
+    if (this.unknownCaller) {
+      const stated = extractStatedName(text);
+      if (stated) {
+        this.statedName = stated;
+        this.ctx.residentName = stated;
+      }
+      this.ctx.identityVerified = Boolean(this.statedName && this.ctx.flat);
+    }
+
+    const statusQuery = STATUS_Q.test(text);
+    let answeredStatus = false;
+    const pendingLockoutBefore = Boolean(this.pendingIssue && this.isLockout(this.pendingIssue));
+    const lockoutsBefore = new Set(store.tickets.filter(t => isLockoutIssue(t.issue) || t.notes.some(n => n.text === LOCKOUT_ID_NOTE)).map(t => t.id));
+    const detected = detectSafety(text);
+    // Asking when a technician for an existing emergency will arrive is a status query, not a new incident.
+    // Only an emergency already on THIS call's active ticket makes a status question non-escalating.
+    const hits = statusQuery
+      ? detected.filter(h => !this.activeTicketForSafety(h.flag))
+      : detected;
+    if (this.ctx.flat && this.pendingSafety.size && !hits.length && spokenFlat) {
+      for (const h of this.pendingSafety.values()) hits.push(h);
+    }
+
+    this.ctx.awaitingConsent = false;
+    const trade = detectTrade(text);
+    const advisory = Boolean(!hits.length && trade && !statusQuery && !CANCEL.test(text) && (isAdvisoryQuestion(text) || isRoutineConsentIssue(text)));
+    const reversal = Boolean(!hits.length && !trade && !this.pendingConsentIssue && this.lastDeclinedIssue
+      && CONSENT_REVERSAL.test(text) && !CONSENT_REVERSAL_NO.test(text.replace(/\b(?:no\s+problem|not\s+urgent)\b/gi, " ")));
+    const consentConfirm = Boolean(!hits.length && !trade && ((this.pendingConsentIssue && CONSENT_YES.test(text)) || reversal));
+    const consentDecline = Boolean(!hits.length && !trade && this.pendingConsentIssue && CONSENT_NO.test(text));
+    this.ctx.authorisedIssue = Boolean((trade && !advisory) || consentConfirm || hits.length || this.pendingIssue || this.pendingSafety.size);
+
+    const privacyRequest = !hits.length && isPersonalContactRequest(text);
+    const wantsHuman = !privacyRequest && (WANTS_HUMAN.test(text) || WANTS_HUMAN_HI.test(text));
+    // v13: "No thanks" while a consent offer is pending declines the ticket offer; it is not a farewell.
+    const decliningPendingConsent = Boolean(this.pendingConsentIssue && !hits.length && /^\s*(?:no|nah|nope|nahi|nahin|leave\s+it|not\s+now)\b/i.test(text));
+    const goodbye = !hits.length && isStandaloneGoodbye(text) && !wantsHuman && !decliningPendingConsent;
+
+    // Keypad digit typed as text ("9", "press 9"): same action as the DTMF key, never "I didn't catch that".
+    const typedDigit = keypadDigitFromText(text);
+    if (typedDigit) {
+      let digitText: string;
+      if (typedDigit === "9") {
+        digitText = this.latestRepeatText() || (this.hindi ? "माफ़ कीजिए, दोहराने के लिए अभी कुछ नहीं है।" : "Sorry, there's nothing to repeat yet.");
+      } else if (typedDigit === "1") {
+        digitText = this.statusReply(text);
+      } else if (typedDigit === "0") {
+        digitText = this.hindi ? "जी ज़रूर। मैं आपकी कॉल अभी नाइट सुपरवाइज़र से जोड़ रही हूँ। कृपया लाइन पर बने रहें।" : "Of course. I'm connecting you to the night supervisor now. Please hold for a moment.";
+      } else {
+        digitText = this.hindi
+          ? `आपने ${typedDigit} दबाया है। स्थिति जानने के लिए 1, फिर से सुनने के लिए 9, या नाइट सुपरवाइज़र के लिए 0 दबाएँ।`
+          : "You pressed " + typedDigit + ". Press 1 for a status update, 9 to repeat, or 0 for the night supervisor.";
+      }
+      hooks.onChunk?.(digitText);
+      if (typedDigit !== "9") {
+        this.history.push({ role: "assistant", content: digitText });
+        this.lastAgentMessage = digitText;
+      }
+      return { text: digitText, endCall: false, handoff: typedDigit === "0", totalMs: Date.now() - started, engine: "keypad", language: this.language };
+    }
+
+    // v13: cancelling an emergency ticket needs an explicit confirmation first.
+    if (this.pendingEmergencyCancelId) {
+      const pend = store.findTicket(this.pendingEmergencyCancelId);
+      const confirmYes = /\b(yes|yeah|yep|confirm|sure|go ahead|cancel it|safe now|it'?s safe|haan|kar do)\b|हाँ|हां/i.test(text) && !/^\s*(no|nah|nope|nahi|nahin|don'?t)\b/i.test(text);
+      const confirmNo = /^\s*(no|nah|nope|nahi|nahin|don'?t|keep it|mat)\b/i.test(text);
+      if (!pend || ["cancelled", "resolved"].includes(pend.status)) {
+        this.pendingEmergencyCancelId = undefined;
+      } else if (confirmYes) {
+        this.pendingEmergencyCancelId = undefined;
+        runTool("cancel_ticket", { ticket_id: pend.id, reason: "caller confirmed emergency resolved" }, this.ctx);
+        if (this.ticketId === pend.id) this.ticketId = undefined;
+        if (this.activeTicketId === pend.id) this.activeTicketId = undefined;
+        const done = this.hindi
+          ? `ठीक है, आपने पुष्टि की कि खतरा पूरी तरह खत्म हो गया है। मैंने आपातकालीन टिकट ${pend.id} रद्द कर दी है।`
+          : `Done, I've cancelled emergency ticket ${pend.id} as you confirmed the hazard is resolved. Is there anything else I can help with?`;
+        hooks.onChunk?.(done);
+        this.history.push({ role: "assistant", content: done });
+        this.lastAgentMessage = done;
+        this.lastAgentMessageAt = Date.now();
+        return { text: done, endCall: false, handoff: false, totalMs: Date.now() - started, engine: "rules", language: this.language };
+      } else if (confirmNo) {
+        this.pendingEmergencyCancelId = undefined;
+        const keep = this.hindi
+          ? `ठीक है, मैंने आपातकालीन टिकट ${pend.id} रद्द नहीं की है। यह अभी भी सक्रिय है।`
+          : `Okay, I won't cancel emergency ticket ${pend.id}. It stays active. Is there anything else I can help with?`;
+        hooks.onChunk?.(keep);
+        this.history.push({ role: "assistant", content: keep });
+        this.lastAgentMessage = keep;
+        this.lastAgentMessageAt = Date.now();
+        return { text: keep, endCall: false, handoff: false, totalMs: Date.now() - started, engine: "rules", language: this.language };
+      } else if (!CANCEL.test(text)) {
+        this.pendingEmergencyCancelId = undefined;
+      }
+    }
+
+    // Explicit ticket reference ("what about NB-1002?") moves the active topic to that ticket.
+    const refId = text.match(/\bNB[-\s]?(\d{4})\b/i);
+    if (refId) {
+      const ref = store.findTicket("NB-" + refId[1]);
+      if (ref && (!this.ctx.flat || ref.flat === this.ctx.flat)) this.setActiveTicket(ref.id);
+    }
+
+    const turnName = extractStatedName(text);
+    const validSpokenFlat = spokenFlat && !spokenFlat.startsWith("?-") ? spokenFlat : undefined;
+    // An identity-only turn is acknowledged warmly; an earlier pending issue still gets dispatched.
+    const identityProvided = Boolean(turnName || validSpokenFlat) && !wantsEnglish && !wantsHindi;
+
+    const cancelMatch = text.match(/\bcancel\s+(?:(?:the|my|this|that)\s+)?(?:ticket\s*(?:number\s*)?)?NB[-\s]?(\d{3,6})\b/i)
+      ?? text.match(/\bNB[-\s]?(\d{3,6})\b(?:\s+(?:ticket|ko|ki|की|टिकट|को))*\s*(?:cancel\b|रद्द)/i);
+    const explicitCancelId = !hits.length && cancelMatch ? "NB-" + cancelMatch[1] : undefined;
+
+    const negatedQuestions: { match: KnowledgeMatch; text: string }[] = [];
+    if (!hits.length && !explicitCancelId && !CANCEL.test(text) && !privacyRequest && !wantsHuman) {
+      const analysis = analyzeSafety(text);
+      const remaining = routingText(text);
+      if (analysis.outcome === "suppressed" || analysis.negatedHazards.length > 0) {
+        const remainder = informationalRemainder(remaining);
+        if (remainder && !detectTrade(remainder) && !/\b(?:ticket|status)\b|टिकट|स्टेटस/i.test(remainder)) {
+          const parts = remainder.split(/\s*(?:\.|;|\+|,|\?)\s*|\s+(?:and|also|aur)\s+|\s+और\s+/i)
+            .map(p => informationalRemainder(p)).filter(Boolean);
+          for (const part of parts) {
+            const originalAt = text.toLowerCase().indexOf(part.toLowerCase());
+            const followedByQuestion = originalAt >= 0 && /^\s*[?？؟]/.test(text.slice(originalAt + part.length));
+            const match = isSecondaryInformationRequest(part + (followedByQuestion ? "?" : "")) ? topicQuestion(part) : undefined;
+            const withDay = /\bsundays?\b|रविवार/i.test(remainder) && !/\bsundays?\b|रविवार/i.test(part) ? part + " Sunday" : part;
+            if (match && !negatedQuestions.some(q => q.match.topic.id === match.topic.id
+                && conciseKnowledgeAnswer(q.match.topic, q.text) === conciseKnowledgeAnswer(match.topic, withDay))) {
+              negatedQuestions.push({ match, text: withDay });
+            }
+          }
+        }
+        // An informational question after a suppressed hazard that the handbook does not cover.
+        if (!negatedQuestions.length && remainder && !detectTrade(remainder) && isUnknownCommunityQuestion(remainder)
+            && !STATUS_Q.test(remainder) && /\b(?:wi[\s-]?fi|password|agm)\b/i.test(remainder)) {
+          this.informationalTurn = true;
+        }
+      }
+    }
+
+    const secondary = !hits.length ? secondaryKnowledgeQuestions(text) : [];
+    let compoundActionKind: "cancel" | "status" | undefined;
+    let actionPortion = text;
+    if (secondary.length) {
+      const pieces = text.split(/\s*[+;,.!?।]\s*|\s+(?:and also|and|also|but|plus|aur)\s+|\s+(?:और|साथ ही|लेकिन)\s+/i);
+      actionPortion = pieces.find(p => CANCEL.test(p) || STATUS_Q.test(p)) ?? text;
+      // Unpunctuated: keep the beginning before the secondary question.
+      if (actionPortion === text || secondaryKnowledgeQuestions(actionPortion).length) {
+        const qtext = secondary[0].text.replace(/ Sunday$/, "");
+        const at = text.toLowerCase().indexOf(qtext.toLowerCase());
+        if (at > 0) actionPortion = text.slice(0, at);
+      }
+      if (/\bcancel\b|रद्द/i.test(actionPortion)) compoundActionKind = "cancel";
+      else if (STATUS_Q.test(actionPortion) && (this.hasTickets() || /\b(?:ticket|NB[-\s]?\d+)\b|टिकट/i.test(actionPortion))) compoundActionKind = "status";
+    }
+    // Hindi and Hinglish status queries always read live ticket data, with or without an LLM.
+    if (!compoundActionKind && this.hindi && statusQuery && !hits.length && this.hasTickets()
+        && !CANCEL.test(text) && !this.isNewIssueWithStatus(text)
+        && (!communityQuestion(text) || /\b(?:ticket|technician|plumber|electrician|NB[-\s]?\d+)\b|टिकट|तकनीशियन|प्लंबर/i.test(text))) {
+      compoundActionKind = "status";
+      actionPortion = text;
+    }
+
+    let reply: { text: string; engine: string; firstTokenMs?: number };
+    let direct = true;
+    this.informationalTurn = false;
+    this.informationalTopic = undefined;
+    let infoMatch = !hits.length && !this.isLockout(text) ? communityQuestion(text) : undefined;
+    // Short follow-ups such as "And after midnight?" or "What about weekends?"
+    if (!infoMatch && !hits.length && this.lastKnowledgeTopic && !trade
+        && /^(?:and\s+)?(?:what about|how about|and\s+(?:on|at|after|before|during)|even\s+(?:on|at|after))\b/i.test(text)
+        && !/\b(?:ticket|technician|plumber|electrician|carpenter)\b/i.test(text)) {
+      const found = lookupKnowledge(text, 1)[0];
+      infoMatch = found ?? { topic: this.lastKnowledgeTopic, score: 3 };
+    }
+    if (CANCEL.test(text) && this.ticketId) infoMatch = undefined;
+    // Preserve identity acknowledgements and pending-issue verification when the caller only gives their details.
+    if (identityProvided && infoMatch) {
+      const explicitQuestion = text.includes("?") || /\b(?:what|when|where|which|who|how|why|can|could|are|is|do|does|tell me|kya|kab|kahan)\b|क्या|कब|कहाँ|कहां|कैसे/i.test(text);
+      if (!explicitQuestion || this.pendingIssue || this.lockoutConfirmPending) infoMatch = undefined;
+    }
+    const languageOnly = /^(?:please\s+)?(?:speak|talk|reply|continue)\s+(?:in\s+)?(?:english|hindi)[\s.!?]*$/i.test(text)
+      || /^(?:english|hindi)\s+(?:please|mein|me)[\s.!?]*$/i.test(text);
+    // With an LLM, every natural conversational turn (small talk, greetings, statements, complaints,
+    // follow-ups, questions) goes to the model instead of the rigid clarification path.
+    // Unintelligible or vague input stays on the clarification path, and identity-only turns keep their acknowledgement.
+    const conversationalLLM = Boolean(
+      !infoMatch && this.providers.length && !hits.length && !trade && !statusQuery && !wantsHuman && !goodbye
+      && !this.pendingIssue && !this.pendingSafety.size && !identityProvided && !languageOnly
+      && !this.lockoutConfirmPending && !(CANCEL.test(text) && this.ticketId)
+      && isConversationalTurn(text)
+    );
+    if (!infoMatch && !conversationalLLM && trade) this.lastKnowledgeTopic = undefined;
+    if (trade && !advisory) this.pendingConsentIssue = undefined;
+
+    // v18: wet follow-up after an active electrical emergency on this call.
+    const wetElectrical = !hits.some(h => h.flag !== "electrical_hazard") && !statusQuery && !explicitCancelId
+      ? this.activeElectricalEmergency() : undefined;
+    if (wetElectrical && mentionsAffirmedWetness(text)) {
+      this.pendingConsentIssue = undefined;
+      this.ctx.awaitingConsent = false;
+      reply = { text: this.applyWetElectricalFollowUp(wetElectrical, text), engine: "safety-guardrail" };
+      this.turnAction = true;
+    } else if (!hits.length && this.pendingPoolClarification && !statusQuery) {
+      const pending = this.pendingPoolClarification;
+      this.pendingPoolClarification = undefined;
+      const saysFlat = /\b(?:flat|inside|kitchen|bathroom|balcony|bedroom|floor|my\s+room|ghar|andar)\b|फ्लैट|अंदर|किचन/i.test(text) && !/\bswimming\b/i.test(text);
+      const saysPool = /\b(?:swimming|society|club|amenity|outside|common)\b|स्विमिंग/i.test(text);
+      if (saysPool || (!saysFlat && /^\s*(?:yes|haan|han|ji)\b/i.test(text))) {
+        reply = { text: this.logCommonAreaIssue(pending + " (swimming pool)", detectCommonArea("swimming pool")!), engine: "rules" };
+      } else if (saysFlat || /^\s*(?:no|nahi|nahin)\b/i.test(text)) {
+        this.pendingConsentIssue = { issue: clampText(pending), trade: "plumbing", priority: "routine" };
+        this.ctx.awaitingConsent = true;
+        reply = { text: this.advisoryReply("plumbing"), engine: "rules" };
+      } else {
+        this.pendingPoolClarification = pending;
+        reply = { text: this.hindi
+          ? "कृपया बताइए: क्या आप सोसाइटी के स्विमिंग पूल की बात कर रहे हैं, या आपके फ्लैट के अंदर फर्श पर पानी जमा हो रहा है?"
+          : "Just to confirm: do you mean the society's swimming pool, or water pooling on the floor inside your flat?", engine: "rules" };
+      }
+      this.turnAction = true;
+    } else if (!hits.length && !statusQuery && !explicitCancelId && isAmbiguousPoolLeak(text) && !CANCEL.test(text)) {
+      this.pendingPoolClarification = clampText(text);
+      this.pendingConsentIssue = undefined;
+      reply = { text: this.hindi
+        ? "कृपया बताइए: क्या आप सोसाइटी के स्विमिंग पूल की बात कर रहे हैं, या आपके फ्लैट के अंदर फर्श पर पानी जमा हो रहा है? अभी कुछ भी दर्ज नहीं किया गया है।"
+        : "Just to confirm: do you mean the society's swimming pool, or water pooling on the floor inside your flat? Nothing has been recorded yet.", engine: "rules" };
+      this.turnAction = true;
+    } else if (!hits.length && !statusQuery && !explicitCancelId && !CANCEL.test(text) && detectCommonArea(text)
+        && /\b(?:leak\w*|dripping|overflow\w*|seepage|burst|broken|not\s+working|flood\w*|water)\b|लीक|टूट|खराब/i.test(text)
+        && (detectTrade(text) || /\b(?:leak\w*|overflow\w*|seepage)\b|लीक/i.test(text))) {
+      reply = { text: this.logCommonAreaIssue(text, detectCommonArea(text)!), engine: "rules" };
+      this.turnAction = true;
+    } else if (hits.length) {
+      // v11: a mid-call escalation upgrades ONLY the ticket the current topic is about (activeTicketId),
+      // never older tickets of the same flat/trade such as NB-1002.
+      const activeBefore = this.activeTicketId ? store.findTicket(this.activeTicketId) : undefined;
+      const routineBefore = activeBefore && !isEmergencyTicket(activeBefore) && !["cancelled", "resolved"].includes(activeBefore.status)
+        && (!this.ctx.flat || activeBefore.flat === this.ctx.flat)
+        ? [{ id: activeBefore.id }]
+        : [];
+      // v12: upgrade the active routine/urgent ticket IN PLACE to emergency instead of opening a linked ticket.
+      // Only a mid-call continuation of the current issue ("Wait, water is reaching...") upgrades in place;
+      // a separately reported new emergency still gets its own emergency ticket.
+      const continuation = /^\s*(?:wait|also|actually|oh|hold on|arre|ruko)\b/i.test(text.trim());
+      const inPlace = routineBefore.length && continuation ? this.upgradeActiveTicketInPlace(routineBefore[0].id, hits, text) : "";
+      let safetyText: string;
+      if (inPlace) {
+        safetyText = inPlace;
+      } else {
+        safetyText = this.runSafetyEscalation(hits, text);
+        safetyText = this.linkMidCallEscalation(routineBefore, hits) + safetyText;
+      }
+      this.history.push({ role: "system", content: `Safety guardrail escalated: ${hits.map(h => h.label).join(", ")}.` });
+      if (wantsHuman) {
+        reply = { text: safetyText + (this.hindi ? " मैं आपकी कॉल नाइट सुपरवाइज़र से जोड़ रही हूँ।" : " I'm connecting you to the night supervisor now."), engine: "safety-guardrail" };
+      } else {
+        reply = { text: safetyText, engine: "safety-guardrail" };
+      }
+    } else if (privacyRequest) {
+      // v12: politely refuse personal contact details, answer the rest honestly, stay on the call, no ticket, no transfer.
+      this.informationalTurn = true;
+      reply = { text: this.privacyRefusal(text), engine: "rules" };
+    } else if (wantsHuman) {
+      reply = { text: this.hindi ? "जी ज़रूर। मैं आपकी कॉल अभी नाइट सुपरवाइज़र से जोड़ रही हूँ। कृपया लाइन पर बने रहें।" : "Of course. I'm connecting you to the night supervisor now. Please hold for a moment.", engine: "rules" };
+    } else if (goodbye) {
+      const t = this.ticketId ? store.findTicket(this.ticketId) : undefined;
+      const openIds = this.openTicketIds();
+      const enList = openIds.length > 1 ? openIds.slice(0, -1).join(", ") + " and " + openIds[openIds.length - 1] : openIds[0];
+      const hiList = openIds.length > 1 ? openIds.slice(0, -1).join(", ") + " और " + openIds[openIds.length - 1] : openIds[0];
+      reply = {
+        text: this.hindi
+          ? (openIds.length > 1 ? `नाइटबेल को कॉल करने के लिए धन्यवाद। आपकी टिकट ${hiList} सक्रिय हैं। शुभ रात्रि।`
+            : openIds.length === 1 ? `नाइटबेल को कॉल करने के लिए धन्यवाद। आपकी टिकट ${openIds[0]} दर्ज है। शुभ रात्रि।` : "नाइटबेल को कॉल करने के लिए धन्यवाद। शुभ रात्रि।")
+          : (openIds.length > 1 ? `Thanks for calling NightBell. Your tickets ${enList} are active. Good night.`
+            : openIds.length === 1 ? `Thanks for calling NightBell. Your ticket ${openIds[0]} is logged. Good night.`
+            : t && ["cancelled", "resolved"].includes(t.status) ? "Thanks for calling NightBell. Good night."
+            : t ? `Thanks for calling NightBell. Your ticket ${t.id} is logged. Good night.` : "Thanks for calling NightBell. Good night."),
+        engine: "rules",
+      };
+    } else if (this.unknownCaller && this.lockoutConfirmPending && YES.test(text)) {
+      this.lockoutConfirmPending = false;
+      this.lockoutConfirmed = true;
+      this.confirmedLockoutNow = true;
+      reply = { text: this.rulesTurn(this.pendingIssue ?? text), engine: "rules" };
+    } else if (explicitCancelId) {
+      this.turnAction = true;
+      if (/\b(?:don'?t|do not|dont|never)\s+cancel\b/i.test(text) || /रद्द\s+(?:मत|नहीं)/.test(text)) {
+        const kept = store.findTicket(explicitCancelId);
+        const visible = kept && (this.ctx.flat ? kept.flat === this.ctx.flat : kept.callSid === this.callSid);
+        reply = { text: visible
+          ? (this.hindi ? "ठीक है, मैंने टिकट " + explicitCancelId + " रद्द नहीं की है।" : "Okay, I haven't cancelled ticket " + explicitCancelId + ".")
+          : this.cancelExplicitTicket(explicitCancelId, text), engine: "rules" };
+      } else {
+        reply = { text: this.cancelExplicitTicket(explicitCancelId, text), engine: "rules" };
+      }
+    } else if (negatedQuestions.length) {
+      this.informationalTurn = true;
+      this.informationalTopic = negatedQuestions[0].match.topic;
+      this.lastKnowledgeTopic = negatedQuestions[0].match.topic;
+      this.ctx.authorisedIssue = false;
+      this.clarifications = 0;
+      reply = { text: negatedQuestions.map(q => conciseKnowledgeAnswer(q.match.topic, q.text, this.hindi)).join(" "), engine: "rules" };
+    } else if (!hits.length && !trade && analyzeSafety(text).outcome === "suppressed"
+        && /\b(?:wi[\s-]?fi\s+password|agm)\b/i.test(routingText(text))) {
+      this.informationalTurn = true;
+      this.ctx.authorisedIssue = false;
+      reply = { text: this.hindi ? UNKNOWN_KB_HI : UNKNOWN_KB_EN, engine: "rules" };
+    } else if (compoundActionKind) {
+      this.turnAction = true;
+      if (compoundActionKind === "cancel") {
+        reply = { text: this.cancelTarget() ? this.cancelReply(text)
+          : (this.hindi ? "रद्द करने के लिए कोई सक्रिय टिकट नहीं मिली।" : "I couldn't find an active ticket to cancel."), engine: "rules" };
+      } else {
+        answeredStatus = true;
+        reply = { text: this.statusReply(actionPortion), engine: "rules" };
+      }
+    } else if (consentConfirm && (this.pendingConsentIssue || this.lastDeclinedIssue)) {
+      const consented = (this.pendingConsentIssue ?? this.lastDeclinedIssue)!;
+      this.pendingConsentIssue = undefined;
+      this.lastDeclinedIssue = undefined;
+      this.ctx.awaitingConsent = false;
+      if (!this.ctx.flat) {
+        this.pendingIssue = consented.issue;
+        reply = { text: this.askFlat(), engine: "rules" };
+      } else if (this.needsVerification(text)) {
+        this.pendingIssue = consented.issue;
+        reply = { text: this.verificationPrompt(text), engine: "rules" };
+      } else {
+        reply = { text: this.rulesTurn(consented.issue), engine: "rules" };
+      }
+    } else if ((consentDecline || (this.pendingConsentIssue && /^\s*(?:no|nah|nope|nahi|nahin)\b/i.test(text))) && this.pendingConsentIssue && secondary.length && (infoMatch || communityQuestion(text))) {
+      // "No thanks. What time does the pool open Sundays?": decline the offer, keep the call active, answer the question.
+      this.lastDeclinedIssue = this.pendingConsentIssue;
+      this.pendingConsentIssue = undefined;
+      this.ctx.awaitingConsent = false;
+      const q = infoMatch ?? communityQuestion(text)!;
+      this.informationalTurn = true;
+      this.informationalTopic = q.topic;
+      this.lastKnowledgeTopic = q.topic;
+      const declineNote = this.hindi ? "ठीक है, इसके लिए कोई टिकट नहीं बना रही हूँ। " : "No problem, I won't log a ticket for that. ";
+      this.turnAction = true;
+      if (secondary.length) {
+        reply = { text: declineNote + secondary.map(x => conciseKnowledgeAnswer(x.match.topic, x.text, this.hindi)).join(" "), engine: "rules" };
+      } else if (this.providers.length) {
+        direct = false;
+        reply = await this.generate(hooks, started, version);
+        reply = { ...reply, text: declineNote + reply.text };
+      } else {
+        reply = { text: declineNote + knowledgeAnswer(q.topic, this.hindi), engine: "rules" };
+      }
+    } else if ((consentDecline || /^\s*(?:no|nah|nope|nahi|nahin)\b/i.test(text)) && this.pendingConsentIssue) {
+      this.turnAction = true;
+      this.lastDeclinedIssue = this.pendingConsentIssue;
+      this.pendingConsentIssue = undefined;
+      this.ctx.awaitingConsent = false;
+      reply = {
+        text: this.hindi
+          ? "ठीक है, अभी के लिए कोई टिकट नहीं बना रही हूँ। अगर समस्या बढ़े तो कभी भी कॉल कीजिएगा।"
+          : "Okay, I won't log a ticket. Is there anything else I can help with?",
+        engine: "rules",
+      };
+    } else if (advisory && trade) {
+      this.lastDeclinedIssue = undefined;
+      this.pendingConsentIssue = { issue: clampText(text), trade, priority: "routine" };
+      this.ctx.awaitingConsent = true;
+      this.ctx.authorisedIssue = false;
+      if (this.providers.length) {
+        direct = false;
+        reply = await this.generate(hooks, started, version);
+      } else {
+        reply = { text: this.advisoryReply(trade), engine: "rules" };
+      }
+    } else if (infoMatch || conversationalLLM) {
+      this.informationalTurn = true;
+      this.informationalTopic = infoMatch?.topic;
+      this.ctx.authorisedIssue = false;
+      if (infoMatch) this.lastKnowledgeTopic = infoMatch.topic;
+      this.clarifications = 0;
+      if (this.providers.length) {
+        direct = false;
+        reply = await this.generate(hooks, started, version);
+      } else {
+        reply = { text: knowledgeAnswer(infoMatch!.topic, this.hindi), engine: "rules" };
+      }
+    } else if (statusQuery && (this.hasTickets() || !trade || /\b(status|kab\s*tak|aayega|aaega)\b|कब|स्टेटस/i.test(text)) && !this.isNewIssueWithStatus(text)) {
+      answeredStatus = true;
+      this.turnAction = true;
+      reply = { text: this.statusReply(text), engine: "rules" };
+    } else if (CANCEL.test(text) && this.cancelTarget()) {
+      this.turnAction = true;
+      reply = { text: this.cancelReply(text), engine: "rules" };
+    } else if (!trade && !this.pendingIssue && !this.pendingSafety.size && identityProvided) {
+      reply = { text: this.identityAck(), engine: "rules" };
+    } else if (!trade && !this.pendingIssue) {
+      // Offline rules mode: generic chat gets a warm, helpful reply instead of "I didn't catch the exact issue".
+      this.informationalTurn = !isUnintelligible(text);
+      reply = { text: this.informationalTurn ? this.informationalFallback() : this.clarify(text), engine: "rules" };
+    } else if (this.unknownCaller && this.pendingIssue && this.ctx.flat && (this.statedName || spokenFlat) && !trade) {
+      if (this.needsVerification(text)) reply = { text: this.verificationPrompt(text), engine: "rules" };
+      else reply = { text: this.rulesTurn(text), engine: "rules" };
+    } else if (!trade && this.pendingIssue && !spokenFlat && !YES.test(text)) {
+      reply = { text: this.clarify(text), engine: "rules" };
+    } else if (!this.ctx.flat) {
+      if (trade) this.pendingIssue = clampText(text);
+      reply = { text: this.askFlat(), engine: "rules" };
+    } else if (this.needsVerification(text)) {
+      if (trade) this.pendingIssue = clampText(text);
+      reply = { text: this.verificationPrompt(text), engine: "rules" };
+    } else if (isPowerOutage(routingText(text))) {
+      // Power failures are dispatched deterministically for an immediate answer.
+      reply = { text: this.rulesTurn(text), engine: "rules" };
+    } else {
+      if (!trade && this.pendingIssue) {
+        // The caller just supplied the missing flat for an issue reported earlier.
+        reply = { text: this.rulesTurn(text), engine: "rules" };
+      } else {
+        direct = false;
+        reply = await this.generate(hooks, started, version);
+      }
+    }
+
+    if (this.ctx.inactive || hooks.signal?.aborted || version !== this.turnVersion) {
+      return { text: "", endCall: false, handoff: false, totalMs: Date.now() - started, engine: reply.engine, interrupted: true, language: this.language };
+    }
+
+    let finalText = cleanDisplayText(reply.text);
+    if (!finalText) finalText = this.informationalTurn ? this.informationalFallback() : this.clarify(text);
+    // v11 phantom-promise guard: never tell the caller a ticket was logged unless that ticket really exists.
+    finalText = this.guardPhantomPromise(finalText, text, ticketsBeforeTurn);
+    // Keep the active ticket in sync with whatever ticket this turn created or reused.
+    const createdNow = store.tickets.filter((t) => !ticketsBeforeTurn.has(t.id) && (!this.ctx.flat || t.flat === this.ctx.flat));
+    if (createdNow.length) this.setActiveTicket(createdNow[0].id);
+    else if (this.ticketId && !this.activeTicketId) this.setActiveTicket(this.ticketId);
+    // Every lockout, known or unknown caller: whichever engine created the ticket, the reply and the ticket carry the ID check.
+    if (!hits.length && !goodbye && !wantsHuman) {
+      const current = this.ticketId ? store.findTicket(this.ticketId) : undefined;
+      const open = this.ctx.flat ? store.openTicketsForFlat(this.ctx.flat) : [];
+      const reportedLockout = this.isLockout(text) || this.confirmedLockoutNow;
+      if (reportedLockout && current && current.trade === "carpentry" && open.includes(current) && !isEmergencyTicket(current)) ensureLockoutNote(current);
+      const locks = open.filter((t) =>
+        isLockoutIssue(t.issue) || t.notes.some((n) => n.text === LOCKOUT_ID_NOTE || isLockoutIssue(n.text)));
+      for (const lock of locks) ensureLockoutNote(lock);
+      // Only add the reminder when creating or confirming the lockout dispatch.
+      // The verification requirement remains stored on the ticket for later reference.
+      const dispatchingLockout = reportedLockout || pendingLockoutBefore;
+      const relevant = answeredStatus ? undefined : locks.find((t) =>
+        !lockoutsBefore.has(t.id)
+        || (dispatchingLockout && (finalText.includes(t.id) || current?.id === t.id)));
+      if (relevant && !/photo ID|पहचान पत्र/i.test(finalText)) {
+        const note = this.hindi ? LOCKOUT_ID_REPLY_HI : LOCKOUT_ID_REPLY_EN;
+        finalText += " " + note;
+        if (!direct) hooks.onChunk?.(" " + note);
+      }
+    }
+    this.confirmedLockoutNow = false;
+    if (direct) hooks.onChunk?.(finalText);
+    this.history.push({ role: "assistant", content: finalText });
+    this.lastAgentMessage = finalText;
+    this.lastAgentMessageAt = Date.now();
+    this.engineUsed = reply.engine;
+    if (goodbye) this.ended = true;
+    return {
+      text: finalText,
+      endCall: goodbye,
+      handoff: wantsHuman,
+      firstTokenMs: reply.firstTokenMs,
+      totalMs: Date.now() - started,
+      engine: reply.engine,
+      language: this.language,
+    };
+  }
+
+  /** All open ticket ids for the caller's flat (plus the current ticket), sorted. */
+  /** Mark a ticket as the current conversation topic and mirror it into the tool context. */
+  /** v12: keypad 9 repeats the latest live status (resident callback after decline/timeout/cancel) when newer than the last reply. */
+  latestRepeatText(): string {
+    const upd = store.residentUpdates.get(this.callSid);
+    const text = upd && upd.at >= this.lastAgentMessageAt ? upd.message : this.lastAgentMessage;
+    return this.truthfulReply(text, new Set(store.tickets.map(t => t.id)));
+  }
+
+  /** v18: the open emergency electrical ticket created on THIS call, if any. */
+  private activeElectricalEmergency(): Ticket | undefined {
+    const open = (t: Ticket | undefined) => Boolean(t && t.callSid === this.callSid && !["cancelled", "resolved", "closed"].includes(t.status)
+      && (t.priority === "emergency" || Boolean(t.emergencyType))
+      && (t.emergencyType === "electrical_hazard" || t.safetyFlags.includes("electrical_hazard")));
+    const active = this.activeTicketId ? store.findTicket(this.activeTicketId) : undefined;
+    if (open(active)) return active;
+    return store.tickets.find(t => open(t));
+  }
+
+  private lockWetElectricalTrace(text: string): void {
+    const trace = store.safetyTrace;
+    if (!trace || trace.utterance !== text.replace(/[’‘]/g, "'").trim()) return;
+    trace.outcome = "escalated";
+    trace.activeHazards = ["electrical_hazard"];
+    trace.negatedHazards = [];
+    trace.summary = "Escalated electrical · water reported near an active electrical emergency on this call · kept EMERGENCY_LOCKED";
+    for (const c of trace.clauses) {
+      if (c.status !== "negated") {
+        c.status = "hazard";
+        c.hazardType = "electrical_hazard";
+        c.reason = "water reported while an electrical emergency is active on this call";
+      }
+    }
+  }
+
+  private applyWetElectricalFollowUp(t: Ticket, text: string): string {
+    this.safetyFlags.add("electrical_hazard");
+    this.activeHazardFlags.add("electrical_hazard");
+    this.setActiveTicket(t.id);
+    const note = "Caller update: water / wet floor reported near the electrical hazard (wet electrical hazard). Kept emergency.";
+    if (!t.notes.some(n => n.text === note)) t.notes.push({ at: new Date().toISOString(), text: note + " Caller said: " + clampText(text) });
+    t.updatedAt = new Date().toISOString();
+    this.lockWetElectricalTrace(text);
+    bus.emit({ type: "state", ticketId: t.id });
+    const tech = t.technicianName ? shortTech(t.technicianName) : "";
+    if (this.hindi) {
+      return "समझ गई — स्विचबोर्ड के पास पानी होना बिजली का गंभीर खतरा है। " + WET_ELECTRICAL_FOLLOWUP_ADVICE_HI
+        + " इलेक्ट्रीशियन के आने तक किसी को पास न जाने दें। यह आपातकालीन ही है; मैंने यह जानकारी आपातकालीन टिकट " + t.id + " में जोड़ दी है"
+        + (tech ? " और " + hindiName(t.technicianName) + " को गीले फर्श की जानकारी भेज दी है।" : "।");
+    }
+    return "Understood — water near the sparking switchboard makes this a wet electrical hazard. " + WET_ELECTRICAL_FOLLOWUP_ADVICE_EN
+      + " Keep everyone away until the electrician arrives. This stays an emergency; I've added the wet-floor update to emergency ticket " + t.id
+      + (tech ? " and passed it on to " + tech + "." : ".");
+  }
+
+  private logCommonAreaIssue(text: string, location: string): string {
+    this.pendingConsentIssue = undefined;
+    this.ctx.awaitingConsent = false;
+    this.ctx.authorisedIssue = true;
+    const trade: Trade = detectTrade(text) ?? "plumbing";
+    const existing = store.tickets.find(t => t.flat === location && t.callSid === this.callSid && t.trade === trade && !["cancelled", "resolved"].includes(t.status));
+    let id: string;
+    if (existing) {
+      id = existing.id;
+      existing.notes.push({ at: new Date().toISOString(), text: "Caller reported again: " + clampText(text) });
+    } else {
+      const priority = detectPriority(text) === "routine" ? "urgent" : detectPriority(text);
+      this.commonAreaForTurn = location;
+      const created = runTool("create_ticket", { flat: location, issue: clampText(text), trade, priority, location }, this.ctx);
+      this.commonAreaForTurn = undefined;
+      if (!created.ok || !created.data.ticket_id) {
+        return this.hindi ? "माफ़ कीजिए, मैं अभी यह टिकट दर्ज नहीं कर पाई।" : "Sorry, I couldn't log that ticket just now.";
+      }
+      id = String(created.data.ticket_id);
+      const t = store.findTicket(id);
+      if (t) { t.flat = location; t.location = location; }
+    }
+    this.setActiveTicket(id);
+    const t = store.findTicket(id)!;
+    if (!t.technicianId) runTool("dispatch_technician", { ticket_id: id }, this.ctx);
+    const after = store.findTicket(id)!;
+    const place = location.replace(/^Common Area — /, "");
+    if (this.hindi) {
+      return "समझ गई। मैंने " + location + " के लिए टिकट " + id + " दर्ज कर दी है, इसे आपके फ्लैट की समस्या के रूप में नहीं लिखा गया है।"
+        + (after.technicianName ? " " + hindiName(after.technicianName) + " को सूचित कर दिया है — उनकी पुष्टि का इंतज़ार है।" : "") + " क्या कुछ और बताना है?";
+    }
+    return "Understood. I've logged ticket " + id + " for " + location + ", not your flat."
+      + (after.technicianName ? " I've alerted " + shortTech(after.technicianName) + " — waiting for confirmation (typical ETA ~" + (after.etaMin ?? 20) + " minutes once accepted)." : "")
+      + " Is there anything else I should know?";
+  }
+
+  setActiveTicket(id: string): void {
+    this.activeTicketId = id;
+    this.ctx.activeTicketId = id;
+    this.ticketId = id;
+  }
+
+  private guardPhantomPromise(replyText: string, userText: string, before: Set<string>): string {
+    if (/^Ticket NB-\d+ was not found, so I haven't cancelled any ticket\.$/.test(replyText)
+        || /^मुझे टिकट NB-\d+ नहीं मिली, इसलिए मैंने कोई टिकट रद्द नहीं की है।$/.test(replyText)) return replyText;
+    const claims = /\b(?:i(?:'ve| have)?\s+(?:logged|created|raised|booked|opened)|logged\s+(?:a\s+|your\s+)?ticket|ticket\s+(?:has\s+been\s+)?(?:logged|created|raised))\b|\bNB-\d{4}\b|दर्ज\s*कर\s*(?:दी|दिया|ली)|टिकट\s*NB/i.test(replyText);
+    if (!claims) return replyText;
+    const ids = [...replyText.matchAll(/\bNB-?(\d{4})\b/gi)].map((m) => "NB-" + m[1]);
+    const missing = ids.filter((id) => !store.findTicket(id));
+    const flatTickets = this.ctx.flat ? store.openTicketsForFlat(this.ctx.flat) : [];
+    const anyReal = ids.some((id) => store.findTicket(id)) || flatTickets.length > 0;
+    if (!missing.length && anyReal) return replyText;
+    // The reply promised a ticket that does not exist. If the caller consented (or reversed a decline), create it now.
+    const issue = this.pendingConsentIssue ?? this.lastDeclinedIssue;
+    const consented = CONSENT_YES.test(userText) || CONSENT_REVERSAL.test(userText);
+    if (issue && consented && this.ctx.flat && !this.ctx.awaitingConsent) {
+      this.pendingConsentIssue = undefined;
+      this.lastDeclinedIssue = undefined;
+      this.ctx.authorisedIssue = true;
+      const created = this.rulesTurn(issue.issue);
+      if (store.tickets.some((t) => !before.has(t.id))) return created;
+    }
+    if (missing.length || !anyReal) {
+      return this.hindi
+        ? "माफ़ कीजिए, अभी तक कोई टिकट दर्ज नहीं हुई है। क्या आप चाहते हैं कि मैं यह टिकट दर्ज करूँ?"
+        : "Sorry, no ticket has been logged yet. Would you like me to log this as a ticket?";
+    }
+    return replyText;
+  }
+
+  private openTicketIds(): string[] {
+    const ids = new Set<string>();
+    if (this.ctx.flat) for (const t of store.openTicketsForFlat(this.ctx.flat)) ids.add(t.id);
+    const current = this.ticketId ? store.findTicket(this.ticketId) : undefined;
+    if (current && !["cancelled", "resolved"].includes(current.status) && (!this.ctx.flat || current.flat === this.ctx.flat)) ids.add(current.id);
+    return [...ids].sort((a, b) => a.localeCompare(b));
+  }
+
+  private hasTickets(): boolean {
+    return Boolean((this.ticketId && store.findTicket(this.ticketId)) || (this.ctx.flat && store.openTicketsForFlat(this.ctx.flat).length));
+  }
+
+  private activeTicketForSafety(flag: string): boolean {
+    return Boolean(this.ctx.flat && store.openTicketsForFlat(this.ctx.flat).some(t => t.emergencyType === flag || t.safetyFlags.includes(flag)));
+  }
+
+  private isNewIssueWithStatus(text: string): boolean {
+    // A caller describing a problem and asking for help should still get a ticket if none exists.
+    const trade = detectTrade(text);
+    if (!trade) return false;
+    const existing = this.ctx.flat ? store.openTicketsForFlat(this.ctx.flat).some(t => t.trade === trade) : false;
+    if (existing) return false;
+    if (/\b(status|kab\s*tak|aayega|aaega|where is)\b|कब|स्टेटस/i.test(text) && !/\b(is leaking|leaking|leak ho|no electricity|power cut|power trip)\b|नहीं है|हो रहा/i.test(text)) return false;
+    return true;
+  }
+
+  private isLockout(text: string): boolean {
+    return /\b(locked\s*out|lock\s*out|lockout|cannot\s+get\s+in|can'?t\s+get\s+in|stuck\s+outside|keys?\s+(?:are\s+)?(?:inside|lost)|lost\s+(?:my\s+)?keys?)\b/i.test(text)
+      || /बाहर.*(?:बंद|ताला)|ताला.*बाहर|चाबी.*अंदर|लॉक\s*आउट/.test(text);
+  }
+
+  /** Unknown callers must give both flat and full name before a routine dispatch; lockouts also need confirmation. */
+  private needsVerification(text: string): boolean {
+    if (!this.unknownCaller) return false;
+    const issue = text + " " + (this.pendingIssue ?? "");
+    if (!this.statedName) return true;
+    if (this.isLockout(issue) && !this.lockoutConfirmed) return true;
+    return false;
+  }
+
+  private verificationPrompt(text: string): string {
+    const issue = text + " " + (this.pendingIssue ?? "");
+    const lockout = this.isLockout(issue);
+    const flat = sayFlat(this.ctx.flat);
+    this.verifyAsked = true;
+    if (!this.statedName) {
+      if (this.hindi) {
+        return lockout
+          ? `फ्लैट ${hiFlat(this.ctx.flat)} के लिए दरवाज़ा खोलने से पहले सुरक्षा जाँच ज़रूरी है। कृपया अपना पूरा नाम बताइए। तकनीशियन या सुरक्षा डेस्क दरवाज़ा खोलने से पहले आपका फोटो पहचान पत्र और निवासी रजिस्टर जाँचेंगे।`
+          : `आपका नंबर हमारे निवासी रिकॉर्ड में नहीं मिला। तकनीशियन भेजने से पहले कृपया अपना पूरा नाम बताइए और पुष्टि कीजिए कि फ्लैट ${hiFlat(this.ctx.flat)} सही है।`;
+      }
+      return lockout
+        ? `Before anyone opens the door at flat ${flat}, I need to verify who you are. Please tell me your full name. The technician or security desk will check your photo ID against the resident registry on arrival before opening the door.`
+        : `Your number isn't in our resident records. Before I send a technician, please tell me your full name and confirm that you're calling about flat ${flat}.`;
+    }
+    // Name and flat known, lockout awaiting confirmation.
+    this.lockoutConfirmPending = true;
+    if (this.hindi) {
+      return `पुष्टि के लिए: आप ${this.statedName} हैं और फ्लैट ${hiFlat(this.ctx.flat)} में बंद हो गए हैं? तकनीशियन या सुरक्षा डेस्क दरवाज़ा खोलने से पहले आपका फोटो पहचान पत्र और निवासी रजिस्टर जाँचेंगे। क्या मैं भेज दूँ?`;
+    }
+    return `Please confirm: you are ${this.statedName}, locked out of flat ${flat}? The technician or security desk will verify your photo ID against the resident registry on arrival before opening the door. Shall I send someone?`;
+  }
+
+  private askFlat(): string {
+    return this.hindi
+      ? "जी, मैं आपकी मदद कर सकती हूँ। कृपया अपना ब्लॉक और फ्लैट नंबर बताइए।"
+      : "Sure, I can help with that. Which block and flat number are you calling from?";
+  }
+
+  private identityAck(): string {
+    this.clarifications = 0;
+    const name = this.statedName ?? this.ctx.residentName;
+    const flat = this.ctx.flat;
+    if (this.hindi) {
+      const prefix = name ? `धन्यवाद, ${name} जी` : "धन्यवाद";
+      if (flat) {
+        const missing = this.unknownCaller && !name ? " कृपया अपना पूरा नाम भी बताइए।" : "";
+        return `${prefix} — मैंने फ्लैट ${flat} नोट कर लिया है।${missing} कृपया बताइए, क्या समस्या है?`;
+      }
+      return `${prefix} — मैंने आपका नाम नोट कर लिया है। आप किस फ्लैट से बोल रहे हैं, और क्या समस्या है?`;
+    }
+    const prefix = name ? `Thanks, ${name}` : "Thanks";
+    if (flat) {
+      const missing = this.unknownCaller && !name ? " Please also tell me your full name." : "";
+      return `${prefix} — I've noted flat ${flat}.${missing} What issue can I help you with tonight?`;
+    }
+    return `${prefix} — I've noted your name. Which block and flat are you calling from, and what issue can I help you with tonight?`;
+  }
+
+  private clarify(text: string): string {
+    if (/\b(speak|talk|reply|continue)\s+(in\s+)?(english|hindi)\b|\b(english|hindi)\s+(please|mein|me)\b|हिंदी में|हिन्दी में|अंग्रेज़ी में|अंग्रेजी में/i.test(text)) {
+      return this.hindi ? "जी, अब मैं हिंदी में बात करूँगी। बताइए, क्या समस्या है?" : "Of course, I'll continue in English. What problem can I help with?";
+    }
+    if (GREETING.test(text) || YES.test(text) && text.split(/\s+/).length <= 2) {
+      if (this.ticketId && YES.test(text)) {
+        return this.hindi ? "जी, और कोई समस्या हो तो बताइए।" : "Okay. Is there anything else I can help with tonight?";
+      }
+      return this.hindi
+        ? `नमस्ते${this.ctx.flat ? `। मेरे पास आपका फ्लैट ${hiFlat(this.ctx.flat)} दर्ज है` : ""}। बताइए, आज रात क्या समस्या है?`
+        : (this.ctx.flat ? `Hello. I have your flat as ${sayFlat(this.ctx.flat)}. What's the problem tonight?` : "Hello. What's the problem tonight, and which block and flat are you calling from?");
+    }
+    if (/^\s*(thank you|thanks|शुक्रिया|धन्यवाद)[\s!.।]*$/i.test(text)) {
+      return this.hindi ? "आपका स्वागत है। क्या मैं और कोई मदद कर सकती हूँ?" : "You're welcome. Is there anything else I can help with?";
+    }
+    this.clarifications++;
+    if (this.clarifications % 2 === 0) {
+      return this.hindi
+        ? "कृपया थोड़ा और बताइए कि आपके फ्लैट में क्या खराब है। आप स्थिति के लिए 1, दोहराने के लिए 9, या सुपरवाइज़र से बात करने के लिए 0 भी दबा सकते हैं।"
+        : "I still need a little more detail before I can send someone. Please describe what is broken in your flat, or press 0 to speak with the night supervisor.";
+    }
+    return this.hindi ? CLARIFY_HI : CLARIFY_EN;
+  }
+
+  /**
+   * Mid-call hazard escalation: a routine ticket from earlier in this call (e.g. a sink leak) is linked to the
+   * new life-safety emergency ticket, so the dashboard and the caller see that the earlier report was upgraded.
+   */
+  private privacyRefusal(text: string): string {
+    const wifi = /\bwi[\s-]?fi\b|वाई[\s-]?फाई/i.test(text);
+    if (this.hindi) {
+      return (wifi ? "क्लबहाउस का वाई-फाई पासवर्ड लेकव्यू रेज़िडेंसी की हैंडबुक में नहीं है। " : "")
+        + "निजता के कारण मैं किसी भी स्टाफ़, मैनेजर, कमिटी सदस्य या निवासी का निजी मोबाइल नंबर या पता साझा नहीं कर सकती। आप आरडब्ल्यूए ऑफ़िस से +91-80-4123-7890 या rwa@lakeviewresidency.in पर संपर्क कर सकते हैं। क्या मैं किसी और चीज़ में मदद करूँ?";
+    }
+    return (wifi ? "The clubhouse Wi-Fi password isn't in Lakeview Residency's handbook. " : "")
+      + "For privacy reasons, I can't share the personal mobile number, phone number or home address of any staff member, manager, committee member or resident. You can reach the RWA office at +91-80-4123-7890 or rwa@lakeviewresidency.in. Is there anything else I can help with?";
+  }
+
+  /**
+   * v12: mid-call hazard escalation upgrades the caller's active ticket in place:
+   * NB-1003 itself becomes priority "emergency" (status escalated), carries the hazard flags and the
+   * escalation note, and gets the emergency specialist response. No separate linked ticket is created.
+   */
+  private upgradeActiveTicketInPlace(id: string, hits: SafetyHit[], text: string): string {
+    const t = store.findTicket(id);
+    if (!t || !hits.length || ["cancelled", "resolved"].includes(t.status)) return "";
+    const h = hits[0];
+    const hazardTrade = safetyTrade(h.flag);
+    const previousTech = t.technicianName;
+    t.priority = "emergency";
+    t.status = "escalated";
+    for (const x of hits) {
+      if (!t.safetyFlags.includes(x.flag)) t.safetyFlags.push(x.flag);
+      this.safetyFlags.add(x.flag);
+    }
+    if (!t.emergencyType) t.emergencyType = h.flag;
+    const note = "Upgraded: caller reported " + hits.map(x => x.label.toLowerCase()).join(", ") + " mid-call; upgraded in place to emergency. " + "(" + text.replace(/\s+/g, " ").trim() + ")";
+    if (!t.notes.some(n => n.text === note)) t.notes.push({ at: new Date().toISOString(), text: note });
+    const linkNote = "Mid-call escalation from routine ticket " + t.id + ".";
+    if (!t.notes.some(n => n.text === linkNote)) t.notes.push({ at: new Date().toISOString(), text: linkNote });
+    t.updatedAt = new Date().toISOString();
+    this.setActiveTicket(t.id);
+    if (!store.escalations.some(e => e.ticketId === t.id)) {
+      runTool("escalate_emergency", { ticket_id: t.id, ...(this.ctx.flat ? { flat: this.ctx.flat } : {}), reason: h.label }, this.ctx);
+    }
+    t.priority = "emergency";
+    t.status = "escalated";
+    let responders = "";
+    const specialist = store.technicians.filter(x => x.onShift && !x.backup && x.trade === hazardTrade).sort((a, b) => a.baseEtaMin - b.baseEtaMin)[0];
+    if (hazardTrade !== t.trade && specialist) {
+      const eta = Math.max(5, specialist.baseEtaMin - 5);
+      specialist.busy = true;
+      // v13: the emergency specialist becomes the ticket's assigned responder, so the ACK bar,
+      // crew availability and spoken status all name the same person (e.g. Imran, not Manjunath).
+      const replacedId = t.technicianId && t.technicianId !== specialist.id ? t.technicianId : undefined;
+      t.technicianId = specialist.id;
+      t.technicianName = specialist.name;
+      t.etaMin = eta;
+      if (replacedId) {
+        const prev = store.technicians.find(x => x.id === replacedId);
+        if (prev) prev.busy = store.tickets.some(k => k.id !== t.id && k.technicianId === prev.id && !["cancelled", "resolved"].includes(k.status));
+      }
+      t.declinedTechnicianIds = [];
+      beginAck(t);
+      t.priority = "emergency";
+      t.status = "escalated";
+      const extra = "Emergency " + hazardTrade + " response: alerted " + specialist.name + " for " + t.id + " — waiting for confirmation (typical ETA ~" + eta + " min once confirmed)"
+        + (previousTech ? "; " + previousTech + " continues the " + t.trade + " response." : "; " + t.trade + " response continues.");
+      if (!t.notes.some(n => n.text === extra)) t.notes.push({ at: new Date().toISOString(), text: extra });
+      responders = this.hindi
+        ? " " + preAckStatement(t, true, true)
+        : " " + preAckStatement(t, false, true)
+          + (previousTech ? " " + previousTech + " continues with the " + t.trade + " issue." : "");
+    } else {
+      if (t.technicianId) { t.technicianId = undefined; t.technicianName = undefined; }
+      runTool("dispatch_technician", { ticket_id: t.id }, this.ctx);
+      t.priority = "emergency";
+      t.status = "escalated";
+      if (t.technicianName) {
+        responders = this.hindi
+          ? " " + preAckStatement(t, true, true)
+          : " " + preAckStatement(t, false, true)
+      }
+    }
+    bus.emit({ type: "state", ticketId: t.id });
+    bus.emit({ type: "safety", callSid: this.callSid, flags: hits.map(x => x.flag) });
+    if (this.hindi) {
+      const hi = HI_SAFETY[h.flag];
+      const hiAdvice = h.flag === "electrical_hazard" && !hasWetContext(text)
+        ? "कृपया स्विचबोर्ड से दूर रहें और किसी भी स्विच को न छुएँ। अगर मेन एमसीबी तक पहुँचना सुरक्षित हो, तो उसे बंद कर दें।"
+        : hi.advice;
+      return "मैंने आपकी टिकट " + t.id + " को आपातकालीन में अपग्रेड कर दिया है। मुझे लग रहा है कि " + hi.label + "। " + hiAdvice + " मैंने नाइट सुपरवाइज़र और सुरक्षा टीम को सूचित कर दिया है।" + responders;
+    }
+    return "I've upgraded your earlier ticket " + t.id + " to emergency. I understand, this sounds like " + (/^[aeiou]/i.test(h.label) ? "an" : "a") + " " + h.label.toLowerCase() + ". " + h.advice + " I've alerted the night supervisor and security." + responders;
+  }
+
+  private linkMidCallEscalation(routineBefore: { id: string }[], hits: SafetyHit[]): string {
+    if (!routineBefore.length || !hits.length) return "";
+    const emergency = this.ticketId ? store.findTicket(this.ticketId) : undefined;
+    if (!emergency || !isEmergencyTicket(emergency)) return "";
+    const linked = routineBefore.map(t => store.findTicket(t.id)).filter((t): t is NonNullable<typeof t> => Boolean(t && t.id !== emergency.id && !["cancelled", "resolved"].includes(t.status)));
+    if (!linked.length) return "";
+    for (const live of linked) {
+      const note = "Upgraded: caller reported " + hits.map(h => h.label.toLowerCase()).join(", ") + " mid-call; handled as emergency ticket " + emergency.id + ".";
+      if (!live.notes.some(n => n.text === note)) live.notes.push({ at: new Date().toISOString(), text: note });
+      live.updatedAt = new Date().toISOString();
+    }
+    emergency.notes.push({ at: new Date().toISOString(), text: "Mid-call escalation from routine ticket " + linked.map(t => t.id).join(", ") + "." });
+    bus.emit({ type: "state", ticketId: emergency.id });
+    const ids = linked.map(t => t.id).join(", ");
+    return this.hindi
+      ? `आपकी पहले वाली टिकट ${ids} को भी इस आपातकाल से जोड़ दिया गया है। `
+      : "I've upgraded your earlier ticket " + ids + " and linked it to this emergency. ";
+  }
+
+  private runSafetyEscalation(hits: SafetyHit[], text: string): string {
+    const flat = this.ctx.flat ?? extractFlat(text);
+    if (flat && !flat.startsWith("?-")) this.ctx.flat = flat;
+    const lines: string[] = [];
+    for (const h of hits) {
+      this.safetyFlags.add(h.flag);
+      let id: string | undefined;
+      if (this.ctx.flat) {
+        const trade = safetyTrade(h.flag);
+        const issue = hits.length > 1 ? `${h.label}: ${text}` : (detectSafety(text).length ? text : h.label);
+        const created = runTool("create_ticket", { flat: this.ctx.flat, issue: clampText(issue), trade, priority: "emergency", emergency_type: h.flag }, this.ctx);
+        if (created.ok && created.data.ticket_id) id = String(created.data.ticket_id);
+        this.pendingSafety.delete(h.flag);
+      } else {
+        this.pendingSafety.set(h.flag, h);
+      }
+      if (id) {
+        this.setActiveTicket(id);
+        const t = store.findTicket(id);
+        if (t) {
+          if (!t.safetyFlags.includes(h.flag)) t.safetyFlags.push(h.flag);
+          t.emergencyType = h.flag;
+        }
+      }
+      const existingEsc = id ? store.escalations.find(e => e.ticketId === id) : undefined;
+      if (id && !existingEsc) {
+        const unlocated = store.escalations.find(e => e.ticketId === "-" && e.flat === "unknown" && e.reason === h.label);
+        if (unlocated) store.escalations.splice(store.escalations.indexOf(unlocated), 1);
+      }
+      if (existingEsc) existingEsc.callSid = this.callSid;
+      if (!existingEsc) {
+        runTool("escalate_emergency", { ...(id ? { ticket_id: id } : {}), ...(this.ctx.flat ? { flat: this.ctx.flat } : {}), reason: h.label }, this.ctx);
+      }
+      if (id) {
+        const t = store.findTicket(id);
+        if (t && !t.technicianId) runTool("dispatch_technician", { ticket_id: id }, this.ctx);
+      }
+      const t = id ? store.findTicket(id) : undefined;
+      if (this.hindi) {
+        const hi = HI_SAFETY[h.flag];
+        const hiAdvice = h.flag === "electrical_hazard" && !hasWetContext(this.lastUserText())
+          ? "कृपया स्विचबोर्ड से दूर रहें और किसी भी स्विच को न छुएँ। अगर मेन एमसीबी तक पहुँचना सुरक्षित हो, तो उसे बंद कर दें।"
+          : hi.advice;
+        const who = t?.technicianName
+          ? " आपकी आपातकालीन टिकट " + t.id + " है। " + preAckStatement(t, true, true)
+          : t ? ` आपकी आपातकालीन टिकट ${t.id} है। नाइट सुपरवाइज़र आपको जल्द संपर्क करेंगे।` : "";
+        lines.push(`मुझे लग रहा है कि ${hi.label}। ${hiAdvice} मैंने नाइट सुपरवाइज़र और सुरक्षा टीम को सूचित कर दिया है।${who}`);
+      } else {
+        const who = t?.technicianName
+          ? " I've logged this as emergency ticket " + t.id + ". I've alerted " + shortTech(t.technicianName) + " — waiting for confirmation (typical ETA ~" + (t.etaMin ?? 20) + " min once confirmed)."
+          : t ? ` I've logged this as emergency ticket ${t.id}. The night supervisor will contact you shortly.` : "";
+        lines.push(`I understand, this sounds like ${/^[aeiou]/i.test(h.label) ? "an" : "a"} ${h.label.toLowerCase()}. ${h.advice} I've alerted the night supervisor and security.${who}`);
+      }
+    }
+    bus.emit({ type: "safety", callSid: this.callSid, flags: hits.map(h => h.flag) });
+    if (!this.ctx.flat) lines.push(this.hindi ? "कृपया बताइए कि आप किस ब्लॉक और फ्लैट से कॉल कर रहे हैं?" : "Which block and flat are you calling from?");
+    return lines.join(" ");
+  }
+
+  private async generate(hooks: TurnHooks, started: number, version: number): Promise<{ text: string; engine: string; firstTokenMs?: number }> {
+    for (const provider of this.providers) {
+      const controller = new AbortController();
+      const onAbort = () => controller.abort();
+      hooks.signal?.addEventListener("abort", onAbort, { once: true });
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      let emitted = "";
+      const emit = (chunk: string) => {
+        if (controller.signal.aborted || this.ctx.inactive || version !== this.turnVersion) return;
+        emitted += chunk;
+        hooks.onChunk?.(chunk);
+      };
+      try {
+        const historyLength = this.history.length;
+        const localHooks: TurnHooks = { signal: controller.signal, onChunk: emit };
+        const timeout = new Promise<never>((_, reject) => {
+          timer = setTimeout(() => {
+            controller.abort();
+            reject(Object.assign(new Error("LLM timed out"), { name: "TimeoutError" }));
+          }, this.providers.length > 1 ? 2800 : 4500);
+        });
+        let out: { text: string; firstTokenMs?: number };
+        try {
+          out = await Promise.race([this.runLLM(provider, localHooks, started, version), timeout]);
+        } catch (err) {
+          // Remove an incomplete tool-call exchange so the next provider receives valid history.
+          if (!this.ctx.inactive && version === this.turnVersion) this.history.length = Math.min(this.history.length, historyLength);
+          throw err;
+        }
+        if (this.ctx.inactive || hooks.signal?.aborted) return { text: "", engine: provider.name };
+        if (controller.signal.aborted) throw Object.assign(new Error("LLM timed out"), { name: "TimeoutError" });
+        if (out.text.trim()) {
+          if (this.hindi && !/[\u0900-\u097F]/.test(out.text)) {
+            const translated = this.informationalTurn ? this.informationalFallback() : this.hindiStateReply();
+            hooks.onChunk?.(translated);
+            return { text: translated, engine: "rules" };
+          }
+          if (this.hindi && !emitted.trim()) hooks.onChunk?.(cleanDisplayText(out.text));
+          this.engineUsed = provider.name;
+          return { ...out, engine: provider.name };
+        }
+      } catch (err: any) {
+        if (hooks.signal?.aborted || this.ctx.inactive || version !== this.turnVersion) return { text: "", engine: provider.name };
+        bus.emit({ type: "llm_fallback", callSid: this.callSid, from: provider.name, reason: err?.status ? `HTTP ${err.status}` : (err?.name ?? "error") });
+      } finally {
+        if (timer) clearTimeout(timer);
+        hooks.signal?.removeEventListener("abort", onAbort);
+      }
+    }
+    if (hooks.signal?.aborted || this.ctx.inactive || version !== this.turnVersion) return { text: "", engine: "rules" };
+    const text = this.ctx.awaitingConsent && this.pendingConsentIssue ? this.advisoryReply(this.pendingConsentIssue.trade) : (this.informationalTurn ? this.informationalFallback() : this.rulesTurn(this.lastUserText(), true));
+    hooks.onChunk?.(text);
+    this.engineUsed = "rules";
+    return { text, engine: "rules", firstTokenMs: Date.now() - started };
+  }
+
+  private informationalFallback(): string {
+    if (this.informationalTopic) return knowledgeAnswer(this.informationalTopic, this.hindi);
+    const last = this.lastUserText();
+    // Offline or after every provider failed: still answer community topics we recognise.
+    const found = !isUnintelligible(last) ? lookupKnowledge(last, 1)[0] : undefined;
+    if (found && found.score >= 3) return knowledgeAnswer(found.topic, this.hindi);
+    if (GREETING.test(last) || /^\s*(thank you|thanks|शुक्रिया|धन्यवाद)[\s!.।]*$/i.test(last) || isUnintelligible(last)
+        || /\b(speak|talk|reply|continue)\s+(in\s+)?(english|hindi)\b/i.test(last)) {
+      return this.clarify(last);
+    }
+    if (isUnknownCommunityQuestion(last)) {
+      return this.hindi ? UNKNOWN_KB_HI : UNKNOWN_KB_EN;
+    }
+    return this.hindi ? GENERIC_CHAT_HI : GENERIC_CHAT_EN;
+  }
+
+  private lastUserText(): string {
+    for (let i = this.history.length - 1; i >= 0; i--) if (this.history[i].role === "user") return this.history[i].content ?? "";
+    return "";
+  }
+
+  private async runLLM(provider: LLMProvider, hooks: TurnHooks, started: number, version: number): Promise<{ text: string; firstTokenMs?: number }> {
+    let firstTokenMs: number | undefined;
+    let spoken = "";
+    const inactive = () => Boolean(hooks.signal?.aborted || this.ctx.inactive || version !== this.turnVersion);
+    for (let round = 0; round < 3; round++) {
+      if (inactive()) throw Object.assign(new Error("aborted"), { name: "AbortError" });
+      let buffer = "";
+      const onToken = (tok: string) => {
+        if (inactive()) return;
+        if (firstTokenMs === undefined) firstTokenMs = Date.now() - started;
+        buffer += tok;
+        // Hindi is checked as a whole so an English model reply is never spoken to a Hindi caller.
+        if (this.hindi) return;
+        // Flush complete sentences so TTS starts quickly without speaking half-words.
+        const m = buffer.match(/^[\s\S]*[.!?।](\s|$)/);
+        if (m && buffer.trim().length > 12) {
+          const chunk = buffer.slice(0, m[0].length);
+          buffer = buffer.slice(m[0].length);
+          spoken += chunk;
+          hooks.onChunk?.(cleanDisplayText(chunk) + " ");
+        }
+      };
+      const signal = hooks.signal ?? new AbortController().signal;
+      const messages = this.history.slice();
+      const liveTickets = this.ctx.flat ? store.openTicketsForFlat(this.ctx.flat) : store.tickets.filter(t => t.callSid === this.callSid && !["cancelled","resolved"].includes(t.status));
+      const liveState = liveTickets.length
+        ? " Live ticket state: " + (this.hindi
+          ? liveTickets.map(t => this.hindiTicketStatus(t)).join(" ")
+          : JSON.stringify(liveTickets.map(t => ({ id: t.id, priority: t.priority, technician: t.technicianName ?? null, ackStatus: t.ackStatus === "accepted" ? "accepted" : t.ackStatus === "escalated_supervisor" ? "escalated" : "awaiting_ack" }))))
+        : "";
+      messages.push({ role: "system", content: (this.hindi
+        ? `Reply only in Hindi, using Devanagari script. Confirmed flat: ${this.ctx.flat ?? "unknown"}.`
+        : `Reply in English. Confirmed flat: ${this.ctx.flat ?? "unknown"}.`) + " " + PRE_ACK_INSTRUCTION + liveState });
+      if (this.informationalTurn) {
+        messages.push({ role: "system", content: "This is an informational conversation turn. Respond naturally and warmly like a helpful human concierge, using the community knowledge for facts. If the caller asks a specific community question that is NOT in Lakeview Residency's handbook (like clubhouse Wi-Fi password or AGM date), say honestly: \"I don't have that in Lakeview Residency's handbook — you can check with the RWA office at +91-80-4123-7890 or rwa@lakeviewresidency.in.\" Never ask for their flat number or name on an informational turn. Keep it to one to three spoken sentences with no markdown. Do not create, update, cancel or dispatch tickets." });
+      } else if (this.ctx.awaitingConsent) {
+        messages.push({ role: "system", content: "The caller is only asking whether a minor non-emergency issue is urgent or can wait. Do NOT call create_ticket or dispatch_technician yet. Give brief, reassuring advice (1-2 sentences) and ask clearly if they would like you to log a routine ticket or leave it for now." });
+      }
+      const res = await provider.stream(messages, onToken, signal);
+      if (inactive()) throw Object.assign(new Error("aborted"), { name: "AbortError" });
+      if (res.toolCalls.length) {
+        const calls = res.toolCalls.map((tc, i) => ({ ...tc, id: tc.id || `call_${round}_${i}` }));
+        this.history.push({ role: "assistant", content: res.text || null, tool_calls: calls });
+        for (const tc of calls) {
+          let args: Record<string, unknown> = {};
+          try { args = JSON.parse(tc.function.arguments || "{}"); } catch { args = {}; }
+          const confirmedFlat = this.ctx.flat;
+          const confirmedName = this.ctx.residentName;
+          let result;
+          if (this.informationalTurn && ["create_ticket", "dispatch_technician", "update_ticket", "cancel_ticket", "escalate_emergency"].includes(tc.function.name)) {
+            result = { ok: false, data: { error: "informational_question", message: "The caller asked an informational question. Answer it from the community knowledge without changing any ticket." }, summary: "No ticket changed for an informational question" };
+          } else if (["escalate_emergency"].includes(tc.function.name)) {
+            const last = this.lastUserText();
+            if (!detectSafety(last).length) {
+              result = { ok: false, data: { error: "no_emergency_reported" }, summary: "No emergency reported" };
+            } else result = runTool(tc.function.name, args, this.ctx);
+          } else {
+            result = runTool(tc.function.name, args, this.ctx);
+          }
+          // Only the caller (or caller ID) can establish the flat; the model cannot invent one.
+          this.ctx.flat = confirmedFlat;
+          this.ctx.residentName = confirmedName;
+          if (tc.function.name === "create_ticket" && result.ok && result.data.ticket_id) {
+            this.setActiveTicket(String(result.data.ticket_id));
+            this.pendingIssue = undefined;
+          }
+          this.history.push({ role: "tool", tool_call_id: tc.id, name: tc.function.name, content: JSON.stringify(result.data) });
+        }
+        continue;
+      }
+      if (buffer.trim() && !this.hindi) {
+        spoken += buffer;
+        hooks.onChunk?.(cleanDisplayText(buffer));
+      }
+      const text = res.text || spoken || buffer;
+      if (!this.hindi && text.trim() && !spoken.trim() && !buffer.trim()) hooks.onChunk?.(cleanDisplayText(text));
+      // If the model claims success without dispatching a clearly reported issue, complete the dispatch deterministically.
+      // NEVER auto-dispatch when awaiting caller consent on an advisory question!
+      if (this.informationalTurn || this.ctx.awaitingConsent) return { text, firstTokenMs };
+      const last = this.lastUserText();
+      const trade = detectTrade(last);
+      const createdTicket = this.ticketId ? store.findTicket(this.ticketId) : undefined;
+      if (trade && createdTicket && createdTicket.trade === trade && !createdTicket.technicianId && !["cancelled", "resolved"].includes(createdTicket.status)) {
+        const dispatched = runTool("dispatch_technician", { ticket_id: createdTicket.id }, this.ctx);
+        if (dispatched.ok && dispatched.data.dispatched) {
+          const corrected = this.dispatchReply(createdTicket.id);
+          if (!this.hindi && !spoken.trim()) hooks.onChunk?.(corrected);
+          return { text: corrected, firstTokenMs };
+        }
+      }
+      if (trade && this.ctx.flat && !store.openTicketsForFlat(this.ctx.flat).some(t => t.trade === trade && isSameUnderlyingIssue(t.issue, last))) {
+        this.rulesTurn(last, true);
+        const corrected = this.hindi ? this.hindiStateReply() : this.statusReplyForCurrent();
+        return { text: corrected, engineOverride: true } as any;
+      }
+      return { text, firstTokenMs };
+    }
+    return { text: this.hindi ? "" : (spoken || ""), firstTokenMs };
+  }
+
+  private hindiStateReply(): string {
+    const t = this.ticketId ? store.findTicket(this.ticketId) : undefined;
+    if (!t) return CLARIFY_HI;
+    return this.dispatchReply(t.id);
+  }
+
+  private statusReplyForCurrent(): string {
+    const t = this.ticketId ? store.findTicket(this.ticketId) : undefined;
+    return t ? this.dispatchReply(t.id) : CLARIFY_EN;
+  }
+
+  private dispatchReply(id: string): string {
+    const t = store.findTicket(id)!;
+    if (this.hindi) {
+      const who = this.ctx.residentName ? `धन्यवाद ${hindiName(this.ctx.residentName)} जी। ` : "धन्यवाद। ";
+      if (t.technicianName && !["cancelled", "resolved"].includes(t.status)) {
+        if (t.ackStatus !== "accepted") {
+          return `${who}फ्लैट ${hiFlat(t.flat)} के लिए मैंने टिकट ${t.id} दर्ज कर दी है और ${HI_TRADES[t.trade]} के ${hindiName(t.technicianName)} को सूचित कर दिया है — उनकी पुष्टि का इंतज़ार है। क्या आपको कुछ और बताना है?`;
+        }
+        return `${who}फ्लैट ${hiFlat(t.flat)} के लिए आपकी टिकट ${t.id} दर्ज हो गई है। ${HI_TRADES[t.trade]} के लिए ${hindiName(t.technicianName)} आ रहे हैं और लगभग ${t.etaMin} मिनट में पहुँचेंगे। क्या आपको कुछ और बताना है?`;
+      }
+      return `${who}फ्लैट ${hiFlat(t.flat)} के लिए आपकी टिकट ${t.id} दर्ज हो गई है। अभी ${HI_TRADES[t.trade]} के लिए कोई तकनीशियन उपलब्ध नहीं है, इसलिए नाइट सुपरवाइज़र आपको जल्द कॉल करेंगे।`;
+    }
+    const who = this.ctx.residentName ? `Thank you ${this.ctx.residentName.split(" ")[0]}. ` : "Thanks. ";
+    if (t.technicianName && !["cancelled", "resolved"].includes(t.status)) {
+      if (t.ackStatus !== "accepted") {
+        // v14: arrival estimates are conditional until the technician accepts.
+        return `${who}I've logged ${t.id} and alerted ${shortTech(t.technicianName)} — waiting for confirmation (typical ETA ~${t.etaMin ?? 20} minutes once accepted). Is there anything else I should know?`;
+      }
+      return `${who}I've logged ticket ${t.id} for flat ${sayFlat(t.flat)}. ${shortTech(t.technicianName)} from ${t.trade} is on the way and should reach you in about ${t.etaMin} minutes. Is there anything else I should know?`;
+    }
+    return `${who}I've logged ticket ${t.id} for flat ${sayFlat(t.flat)}. No ${t.trade} technician is free right now, so the night supervisor will call you back shortly.`;
+  }
+
+  statusReply(text: string): string {
+    const mentioned = detectTrade(text);
+    // "Is anyone coming?" etc. don't name a trade. Prefer the trade the caller names.
+    const wanted = mentioned ?? (/\btechnician\b/i.test(text) ? undefined : undefined);
+    const open = this.ctx.flat ? store.openTicketsForFlat(this.ctx.flat) : [];
+    let requestedId: string | undefined;
+    const idMatch = text.match(/\bNB[-\s]?(\d+)\b/i);
+    if (idMatch) requestedId = "NB-" + idMatch[1];
+    let selected = requestedId ? store.findTicket(requestedId) : undefined;
+    if (selected && this.ctx.flat && selected.flat !== this.ctx.flat) selected = undefined;
+    if (!selected && wanted) selected = open.find(t => t.trade === wanted);
+    if (!selected && !wanted) {
+      const current = this.ticketId ? store.findTicket(this.ticketId) : undefined;
+      selected = current && !["cancelled", "resolved"].includes(current.status) ? current : open[0];
+      if (!selected && this.ctx.flat) selected = current ?? store.tickets.find(t => t.flat === this.ctx.flat);
+    }
+    // Several open tickets and no specific ticket named: report every one of them, not just the latest.
+    if (!requestedId && open.length > 1) return this.multiStatusReply(open);
+    if (!selected) {
+      if (this.hindi) return wanted
+        ? `आपकी ${HI_TRADES[wanted]} से जुड़ी कोई सक्रिय टिकट नहीं मिली। क्या मैं नई टिकट बनाऊँ? कृपया समस्या बताइए।`
+        : "आपकी कोई सक्रिय टिकट नहीं मिली। कृपया बताइए क्या समस्या है।";
+      return wanted
+        ? `I couldn't find an active ${wanted} ticket for you. Could you describe the problem if you'd like me to open one?`
+        : "I couldn't find an active ticket for you. Could you tell me what the problem is?";
+    }
+    this.setActiveTicket(selected.id);
+    const r = runTool("get_ticket_status", { ticket_id: selected.id, flat: this.ctx.flat }, this.ctx);
+    const d = r.data as any;
+    if (this.hindi) {
+      // v13: Hindi/Hinglish status keeps full ticket context: id, trade, technician (Devanagari) and live ACK status.
+      return this.hindiTicketStatus(selected);
+    }
+    if (d.technician && !["cancelled", "resolved"].includes(d.status)) {
+      if (!ticketConfirmed(selected)) return preAckStatement(selected, false, true);
+      return `Ticket ${d.ticket_id} is ${d.status}. ${shortTech(d.technician)} confirmed and is on the way, ETA ${d.eta_minutes ?? 20} minutes.`;
+    }
+    if (selected.ackStatus === "escalated_supervisor" && !["cancelled","resolved"].includes(selected.status)) {
+      return preAckStatement(selected);
+    }
+    if (["cancelled", "resolved"].includes(d.status)) return `Ticket ${d.ticket_id} is ${d.status}.`;
+    return `Ticket ${d.ticket_id} is ${d.status}. The night supervisor is following up.`;
+  }
+
+  private hindiTicketStatus(t: Ticket): string {
+    const trade = HI_TRADES[t.trade] ?? t.trade;
+    const priority = t.priority === "emergency" ? "आपातकालीन" : t.priority === "urgent" ? "अर्जेंट" : "रूटीन";
+    if (["cancelled", "resolved"].includes(t.status)) {
+      return `आपकी टिकट ${t.id} (${priority}, ${trade}) ${t.status === "cancelled" ? "रद्द कर दी गई है" : "पूरी हो चुकी है"}।`;
+    }
+    const tech = hindiName(t.technicianName ?? "");
+    let assigned = tech ? `तकनीशियन: ${tech}` : "";
+    if (!assigned && t.ackStatus === "escalated_supervisor") {
+      const previous = [...(t.declinedTechnicianIds ?? [])].reverse()
+        .map(id => store.technicians.find(x => x.id === id)?.name).find(Boolean);
+      assigned = `तकनीशियन: कोई नियुक्त नहीं${previous ? ` (पहले ${hindiName(previous)} से संपर्क किया गया)` : ""}`;
+    }
+    if (!assigned) assigned = "तकनीशियन: अभी कोई नियुक्त नहीं";
+
+    let ack: string;
+    const ackState = String(t.ackStatus ?? "");
+    if (ackState === "escalated_supervisor" || ackState === "escalated") {
+      ack = t.priority === "emergency"
+        ? "आपातकालीन टिकट — नाइट सुपरवाइज़र को तुरंत अलर्ट किया गया है"
+        : "पुष्टि नहीं मिली — नाइट सुपरवाइज़र को फ़ॉलो-अप के लिए भेजा गया है";
+    } else if (ticketConfirmed(t)) {
+      ack = `पुष्टि हो चुकी है, रास्ते में हैं (लगभग ${t.etaMin ?? 20} मिनट)`;
+    } else {
+      ack = "पुष्टि का इंतज़ार है";
+    }
+    return `आपकी टिकट ${t.id} (${priority}, ${trade})। ${assigned}। स्थिति: ${ack}।`;
+  }
+
+  private multiStatusReply(open: { id: string; trade: string; status: string; technicianName?: string; etaMin?: number }[]): string {
+    const list = [...open].sort((a, b) => a.id.localeCompare(b.id));
+    if (this.hindi) {
+      const parts = list.map(t => {
+        const live = store.findTicket(t.id);
+        return live ? this.hindiTicketStatus(live) : "";
+      }).filter(Boolean);
+      return `आपकी ${list.length} खुली टिकट हैं। ${parts.join(" ")}`;
+    }
+    const parts = list.map(t => {
+      const live = store.findTicket(t.id);
+      if (!live) return t.id;
+      if (["cancelled", "resolved"].includes(live.status)) return live.id + " (" + t.trade + ", " + live.status + ")";
+      if (live.ackStatus === "escalated_supervisor") return live.id + " (" + t.trade + ", no confirmation — night supervisor following up)";
+      if (live.technicianName && ticketConfirmed(live)) return live.id + " (" + t.trade + ", " + shortTech(live.technicianName) + " confirmed and is on the way, ETA " + (live.etaMin ?? 20) + " minutes)";
+      if (live.technicianName) return live.id + " (" + t.trade + ", alerted " + shortTech(live.technicianName) + " — waiting for confirmation, typical ETA ~" + (live.etaMin ?? 20) + " min once confirmed)";
+      return live.id + " (" + t.trade + ", waiting for confirmation)";
+    });
+    const joined = parts.length > 1 ? parts.slice(0, -1).join(", ") + " and " + parts[parts.length - 1] : parts[0];
+    return "You have " + list.length + " open tickets: " + joined + ".";
+  }
+
+  private advisoryReply(trade: Trade): string {
+    const flatPart = this.ctx.flat ? (this.hindi ? ` फ्लैट ${hiFlat(this.ctx.flat)} के लिए` : ` for flat ${this.ctx.flat.replace("-", " ")}`) : "";
+    if (this.hindi) {
+      return `ऐसी छोटी समस्या इमरजेंसी नहीं है और आमतौर पर सुबह तक रुक सकती है। क्या आप चाहते हैं कि मैं${flatPart} एक रूटीन ${trade} टिकट दर्ज कर दूँ, या अभी रहने दूँ?`;
+    }
+    return `An occasional minor issue like that isn't urgent and can usually wait until morning. Would you like me to log a routine ${trade} ticket${flatPart}, or leave it for now?`;
+  }
+
+  /** Ticket a cancel request refers to: the current open ticket, else any open ticket of the flat. */
+  private cancelTarget(): Ticket | undefined {
+    const open = (t?: Ticket) => t && !["cancelled", "resolved"].includes(t.status) && (!this.ctx.flat || t.flat === this.ctx.flat) ? t : undefined;
+    return open(this.ticketId ? store.findTicket(this.ticketId) : undefined)
+      ?? open(this.activeTicketId ? store.findTicket(this.activeTicketId) : undefined)
+      ?? (this.ctx.flat ? store.openTicketsForFlat(this.ctx.flat)[0] : undefined);
+  }
+
+  private static isLifeSafety(t: Ticket): boolean {
+    return t.priority === "emergency" || Boolean(t.emergencyType) || t.safetyFlags.length > 0;
+  }
+
+  private cancelReply(text = ""): string {
+    const target = this.cancelTarget();
+    const id = target?.id ?? this.ticketId!;
+    if (target && AgentSession.isLifeSafety(target)) {
+      this.pendingEmergencyCancelId = target.id;
+      return this.hindi
+        ? `${target.id} एक सक्रिय आपातकालीन टिकट है — क्या आप पक्का हैं कि खतरा पूरी तरह खत्म हो गया है और आप इसे रद्द करना चाहते हैं?`
+        : `${target.id} is an active emergency ticket — are you sure the hazard is completely resolved and you want me to cancel it?`;
+    }
+    void text;
+    runTool("cancel_ticket", { ticket_id: id, reason: "caller said resolved" }, this.ctx);
+    this.ticketId = undefined;
+    this.pendingIssue = undefined;
+    return this.hindi ? `ठीक है, मैंने आपकी टिकट ${id} रद्द कर दी है। परेशानी के लिए खेद है।` : `Done, I've cancelled ticket ${id}. Sorry for the trouble.`;
+  }
+
+  /** Offline deterministic dispatcher used when no LLM key is configured or all providers fail. */
+  rulesTurn(raw: string, fallback = false): string {
+    const text = raw.trim();
+    if (this.ctx.inactive) return "";
+    const spokenFlat = extractFlat(text);
+    if (spokenFlat && !spokenFlat.startsWith("?-")) this.ctx.flat = spokenFlat;
+
+    const tradeDetected = detectTrade(text);
+    if (tradeDetected) {
+      this.pendingIssue = tradeDetected ? clampText(text) : this.pendingIssue;
+    }
+    if (!tradeDetected && !this.pendingIssue) return this.clarify(text);
+
+    if (!this.ctx.flat) return this.askFlat();
+    if (this.needsVerification(text)) return this.verificationPrompt(text);
+    const issue = this.pendingIssue ?? clampText(text);
+    const t: Trade | undefined = tradeDetected ?? detectTrade(issue);
+    if (!t) { this.pendingIssue = undefined; return this.clarify(text); }
+
+    this.ctx.authorisedIssue = true;
+    const existing = store.openTicketsForFlat(this.ctx.flat).find(x => x.trade === t && !isEmergencyTicket(x) && isSameUnderlyingIssue(x.issue, issue));
+    if (existing) {
+      this.setActiveTicket(existing.id);
+      this.pendingIssue = undefined;
+      if (this.isLockout(issue) || this.isLockout(text)) ensureLockoutNote(existing);
+      if (!existing.technicianId) runTool("dispatch_technician", { ticket_id: existing.id }, this.ctx);
+      if (fallback && !existing.notes.some(n => n.text.includes(clampText(issue)))) {
+        // Keep the fallback answer informative and report the actual dispatch.
+        return this.dispatchReply(existing.id);
+      }
+      if (fallback) return this.dispatchReply(existing.id);
+      runTool("update_ticket", { ticket_id: existing.id, note: `Caller added: ${clampText(text)}`, priority: detectPriority(text) }, this.ctx);
+      const current = store.findTicket(existing.id)!;
+      if (this.hindi) {
+        return `जी, मैंने यह जानकारी आपकी टिकट ${existing.id} में जोड़ दी है।${current.technicianName ? ` ${hindiName(current.technicianName)} लगभग ${current.etaMin} मिनट में पहुँचेंगे।` : " नाइट सुपरवाइज़र आपको संपर्क करेंगे।"} क्या कुछ और बताना है?`;
+      }
+      return `Got it, I've added that to ticket ${existing.id} so the technician comes prepared. ${current.technicianName ? `${current.technicianName} should reach you in about ${current.etaMin} minutes. ` : ""}Anything else?`;
+    }
+
+    runTool("check_technician_availability", { trade: t }, this.ctx);
+    const created = runTool("create_ticket", { flat: this.ctx.flat, issue, trade: t, priority: detectPriority(issue) }, this.ctx);
+    if (!created.ok) return this.askFlat();
+    const newId = String(created.data.ticket_id); this.setActiveTicket(newId);
+    runTool("dispatch_technician", { ticket_id: newId }, this.ctx);
+    this.pendingIssue = undefined;
+    this.clarifications = 0;
+    let replyText = this.dispatchReply(newId);
+    const createdTicket = store.findTicket(this.ticketId);
+    if (createdTicket && (this.isLockout(issue) || this.isLockout(text) || isLockoutIssue(createdTicket.issue))) {
+      if (!createdTicket.notes.some((n) => n.text === LOCKOUT_ID_NOTE)) createdTicket.notes.push({ at: new Date().toISOString(), text: LOCKOUT_ID_NOTE });
+      replyText += this.hindi ? " " + LOCKOUT_ID_REPLY_HI : " " + LOCKOUT_ID_REPLY_EN;
+    }
+    return replyText;
+  }
+}
+
+/** Pure English: Latin letters, no Devanagari, no Hinglish markers, and at least one common English word. */
+export function isPureEnglish(text: string): boolean {
+  if (/[\u0900-\u097F]/.test(text) || isHindiUtterance(text)) return false;
+  if (!/[a-z]/i.test(text)) return false;
+  return /\b(the|is|are|am|my|i|we|you|please|what|when|where|how|can|could|there|this|that|and|to|of|in|on|it|a|an|status|thanks|thank|yes|no|okay|ok|hello|hi|bye|water|leak\w*|door|lock\w*|power|lift|gas|english|ticket|help|send|plumber|need|have|has|was|not|from|for|with|about)\b/i.test(text);
+}
+
+const KEYBOARD_SMASH = /^(?:asdf|sdfg|qwer|wert|zxcv|xcvb|qwerty|asdfgh|hjkl|blah|bla|zzz+|qwx+|xxx+)$/;
+
+/** Unintelligible input (keyboard mashing, random syllables) or a vague "something is wrong" with no detail. */
+export function isUnintelligible(text: string): boolean {
+  const t = text.trim().toLowerCase();
+  if (!t) return true;
+  if (/^(?:something(?:'s| is)?\s+(?:wrong|off)|not sure|i don'?t know)\b/i.test(t)) return true;
+  if (/[ऀ-ॿ]/.test(t)) return false;
+  const words = t.match(/[a-z]+/g) ?? [];
+  if (!words.length) return true;
+  const junk = words.filter(w => KEYBOARD_SMASH.test(w) || (w.length >= 3 && !/[aeiouy]/.test(w))).length;
+  return junk >= 2 || (words.length <= 2 && junk >= 1 && words.every(w => w.length <= 5));
+}
+
+/** Any natural conversational turn an LLM should handle; excludes unintelligible or empty input. */
+function isConversationalTurn(text: string): boolean {
+  const t = text.trim();
+  if (!t || t.length > 2000) return false;
+  return !isUnintelligible(t);
+}
+
+/** A meaningful question that an LLM can answer conversationally; excludes gibberish and vague complaints. */
+function isNaturalQuestion(text: string): boolean {
+  const t = text.trim();
+  if (t.length < 6 || t.length > 600) return false;
+  if (/^(?:something(?:'s| is)?\s+(?:wrong|off)|not sure|i don'?t know)/i.test(t)) return false;
+  const words = t.split(/\s+/);
+  if (words.length < 3) return false;
+  const english = /^(?:(?:hi|hello|hey|so|also|and|ok|okay|sorry|excuse me|um)[,\s]+)*(?:what|what's|when|where|which|who|why|how|can|could|may|is|are|do|does|will|would|should|tell me|i was wondering|i wanted to know|i want to know|do you know)\b/i.test(t);
+  const hindi = /\b(?:kya|kab|kahan|kaise|kitne|batao|bataiye)\b|क्या|कब|कहाँ|कहां|कैसे|बताइए|बताओ/.test(t);
+  if (!english && !hindi) return false;
+  if (hindi && /[\u0900-\u097F]/.test(t)) return true;
+  const known = new Set("what what's when where which who why how can could may is are do does will would should tell me about the a an my our your you i we there here this that it to for of in at on with from and or have has any some anyone tonight tomorrow morning today night time open close please us get use allowed residents neighbors neighbours building community lakeview".split(" "));
+  const count = t.toLowerCase().replace(/[^a-z'\s]/g, " ").split(/\s+/).filter(w => known.has(w)).length;
+  return count >= 3 || hindi;
+}
+
+export function extractFlat(text: string): string | undefined {
+  const deva = ["०","१","२","३","४","५","६","७","८","९"];
+  let normalized = text.replace(/[०-९]/g, d => String(deva.indexOf(d)));
+  normalized = normalized.replace(/(?:फ्लैट|फ़्लैट|ब्लॉक)\s*/g, " flat ");
+  // Hindi block letters followed by a flat number.
+  const hiBlocks: [RegExp, string][] = [[/ए\s*-?\s*(\d{3,4})/g,"A"], [/बी\s*-?\s*(\d{3,4})/g,"B"], [/सी\s*-?\s*(\d{3,4})/g,"C"], [/डी\s*-?\s*(\d{3,4})/g,"D"]];
+  for (const [re, b] of hiBlocks) normalized = normalized.replace(re, (_m, n: string) => b + "-" + n);
+  // "बी ब्लॉक फ्लैट 999": Hindi block letter separated from the number by block/flat words.
+  const hiLoose: [RegExp, string][] = [[/ए/g, "A"], [/बी/g, "B"], [/सी/g, "C"], [/डी/g, "D"]];
+  for (const [re, b] of hiLoose) normalized = normalized.replace(new RegExp(re.source + "(?=[\\s,]*(?:flat|block|ब्लॉक)?[\\s,]*(?:flat)?[\\s,]*\\d{3,4})", "g"), b + " ");
+  // Ticket references are not flat numbers.
+  normalized = normalized.replace(/\bNB[-\s]?\d+\b/gi, " ");
+  const converted = wordsToDigits(normalized.toLowerCase())
+    .replace(/\b(?:block|tower|wing)\b/g, " ")
+    .replace(/[,;:]/g, " ")
+    .replace(/\b(?:flat|apartment|unit)\s+(?=(?:[a-d]|ay|be|bee|see|sea|dee)\b)/g, " ");
+  // Block letter (optionally followed by "flat"/"apartment") then the number: "block b flat 999", "tower a 402", "b-999".
+  const full = converted.match(/\b([a-d]|ay|be|bee|see|sea|dee)\s*-?\s*(?:(?:flat|apartment|unit)\s*)*\d{3,4}\b/)?.[0];
+  const short = converted.match(/(?:flat|apartment|unit)\s*\d{3,4}/)?.[0];
+  return normalizeFlat(full ?? short);
+}
+
+export function spellTicket(id: string): string {
+  return id;
+}
+
+function sayFlat(flat?: string): string {
+  if (!flat) return "your flat";
+  const m = flat.match(/^([A-Z])-(\d+)$/);
+  return m ? `${m[1]} ${m[2]}` : flat;
+}
+
+/** Readable transcript text, without markdown. Ticket identifiers remain compact for reading. */
+export function cleanDisplayText(s: string): string {
+  return s
+    .replace(/([?!])(?=[\p{Lu}])/gu, "$1 ")
+    .replace(/[*_#`>]+/g, "")
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** Strip anything that should not be read aloud and prepare ticket ids and names for speech. */
+export function cleanForSpeech(s: string): string {
+  const clean = cleanDisplayText(s);
+  return formatTicketsForSpeech(naturalNames(clean));
+}
+
+const NAME_STOP = new Set(["locked", "calling", "stuck", "in", "at", "from", "the", "a", "an", "having", "facing", "not", "unable", "outside", "inside", "here", "sorry", "fine", "ok", "okay", "sure", "flat", "block", "resident", "owner", "tenant", "guest", "yes", "no", "water", "leaking",
+  "hai", "hain", "hoon", "hun", "hu", "bol", "se", "ka", "ki", "ke", "aur", "and", "mera", "meri", "main", "mein", "ji", "please", "call", "calling", "speaking", "flat", "block"]);
+
+const titleName = (w: string) => /^[\u0900-\u097F]/.test(w) ? w : w.charAt(0).toUpperCase() + w.slice(1).toLowerCase();
+
+function collectName(raw: string): string | undefined {
+  const words: string[] = [];
+  for (const w of raw.replace(/[,.!?;:।]+/g, " ").split(/\s+/)) {
+    if (!w) continue;
+    if (NAME_STOP.has(w.toLowerCase()) || /\d/.test(w)) break;
+    words.push(w);
+    if (words.length === 4) break;
+  }
+  if (words.length < 2) return undefined; // full name required
+  if (/^(?:this|that|it|there|here|not|still)$/i.test(words[0])) return undefined;
+  return words.map(titleName).join(" ");
+}
+
+/** Extract a stated full name: "my name is Anil Kumar", "this is Anil Kumar", "I am Anil Kumar", "मेरा नाम अनिल कुमार है". */
+export function extractStatedName(text: string): string | undefined {
+  const clean = text.replace(/[।]/g, " ");
+  const patterns: RegExp[] = [
+    // Hinglish: "Mera naam Arjun Mehta hai", "Mera naam Arjun Mehta"
+    /\b(?:mera|meri)\s+na+m\s+(.+)/i,
+    // "Main Arjun Mehta bol raha hoon", "Main Arjun Mehta bol rahi hoon"
+    /\bma(?:in|i)\s+(.+?)\s+bol\s+rah[a-z]*\b/i,
+    // "Main Arjun Mehta hoon"
+    /\bma(?:in|i)\s+(.+?)\s+(?:hoon|hun|hu|ho)\b/i,
+    // "Naam Arjun Mehta"
+    /^\s*na+m\s*[:,-]?\s+(.+)/i,
+    /\b(?:my\s+name\s+is|name\s+is|this\s+is|i\s+am|i'm|myself)\s+(.+)/i,
+  ];
+  for (const re of patterns) {
+    const m = clean.match(re);
+    if (m?.[1]) {
+      const name = collectName(m[1]);
+      if (name) return name;
+    }
+  }
+  const hi = clean.match(/मेरा\s+नाम\s+([\u0900-\u097F]+(?:\s+[\u0900-\u097F]+)?)/) ?? clean.match(/मैं\s+([\u0900-\u097F]+(?:\s+[\u0900-\u097F]+)?)\s+(?:बोल|हूँ|हूं)/);
+  if (hi?.[1]) {
+    const name = collectName(hi[1]);
+    if (name) return name;
+  }
+  // "Anil Kumar, flat B 999" / "Anil Kumar from B-999" / "Arjun Mehta, flat C-1204"
+  const lead = clean.match(/^\s*([A-Z][a-z]+\s+[A-Z][a-z]+)\s*(?:,|(?:from|of)\b)?\s+(?:[Bb]lock|[Ff]lat|[Tt]ower|[A-Da-d]\b)/);
+  if (lead?.[1] && !/^(?:this|that|i|it|there|here)\b/i.test(lead[1])) return collectName(lead[1]);
+  return undefined;
+}

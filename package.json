@@ -1,0 +1,28 @@
+{
+  "name": "nightbell",
+  "version": "1.0.0",
+  "description": "NightBell \u2014 after-hours voice dispatcher for apartment communities, built on Twilio ConversationRelay",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.6"
+  },
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning src/server.ts",
+    "demo": "node --disable-warning=ExperimentalWarning src/server.ts",
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node --disable-warning=ExperimentalWarning --test test/*.test.ts",
+    "test:browser": "node --disable-warning=ExperimentalWarning scripts/browser-check.mjs",
+    "benchmark": "node --disable-warning=ExperimentalWarning scripts/benchmark.ts"
+  },
+  "dependencies": {
+    "msedge-tts": "^2.1.1",
+    "ws": "^8.23.4"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/ws": "^8.18.2",
+    "typescript": "^7.1.2"
+  }
+}

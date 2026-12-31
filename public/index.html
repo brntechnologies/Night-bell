@@ -1,0 +1,314 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="theme-color" content="#0b0f17" />
+<title>NightBell · Live Operations</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+Devanagari:wght@400;500;600&display=swap" />
+<link rel="stylesheet" href="/styles.css?v=16" />
+</head>
+<body data-stage="idle">
+<header class="topbar">
+  <div class="brand">
+    <span class="logo" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9a6 6 0 0 1 12 0c0 5 2 6 2 6H4s2-1 2-6Z"/><path d="M10 19a2 2 0 0 0 4 0"/></svg>
+    </span>
+    <div class="brand-text">
+      <h1>NightBell</h1>
+      <p>After-hours voice dispatcher · Lakeview Residency · Twilio ConversationRelay</p>
+    </div>
+  </div>
+  <div class="status">
+    <span id="conn" class="pill">dashboard connecting</span>
+    <span id="engine" class="pill mono">engine: …</span>
+    <span id="voiceNow" class="pill mono" title="Voice that spoke the last reply">voice: …</span>
+    <span id="latency" class="pill mono">first response: –</span>
+  </div>
+  <div class="top-actions">
+    <button id="labToggle" type="button" class="ghost lab-toggle" aria-expanded="false" aria-controls="judgeLab" title="Test the deterministic safety guardrail live">
+      🛡️ Try to fool it
+    </button>
+    <button id="reset" type="button" class="ghost">
+      <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg>
+      Reset session
+    </button>
+  </div>
+</header>
+<section id="judgeLab" class="judge-lab" aria-label="Try to fool it — Safety Guardrail Lab" hidden>
+  <div class="lab-head">
+    <div>
+      <h2>🛡️ Try to fool it <span class="lab-badge">Deterministic · Pre-LLM · ~1–10ms</span></h2>
+      <p class="lab-sub">Click an adversarial prompt or type your own to inspect clause-by-clause negation &amp; mixed-clause triage before the LLM ever runs.</p>
+    </div>
+    <button type="button" id="labClose" class="ghost lab-close" aria-label="Close Guardrail Lab">✕ Close</button>
+  </div>
+  <div class="lab-presets" role="group" aria-label="Adversarial guardrail tests">
+    <button type="button" class="lab-chip" data-lab="There is no gas smell at all, just a dripping kitchen tap.">No gas smell + tap drip</button>
+    <button type="button" class="lab-chip" data-lab="Gas ki badboo nahi hai, bas bathroom mein paani leak ho raha hai.">Hindi: gas ki badboo nahi hai</button>
+    <button type="button" class="lab-chip" data-lab="Just a small damp patch on the wall, not near any wiring.">Damp patch, dry wiring</button>
+    <button type="button" class="lab-chip" data-lab="No water leak, but I smell gas near the stove!">Mixed: no leak + gas smell</button>
+    <button type="button" class="lab-chip" data-lab="Nobody is stuck in the lift, it is just making a rattling noise.">Negated lift entrapment</button>
+    <button type="button" class="lab-chip" data-lab="Water is leaking under my sink and reaching the electrical switchboard!">Live electrical hazard</button>
+  </div>
+  <form id="labForm" class="lab-form">
+    <input id="labInput" type="text" autocomplete="off" placeholder="Type an adversarial utterance (English, Hindi, or Hinglish)…" />
+    <button type="submit" id="labRun" class="primary">Inspect</button>
+  </form>
+  <div id="labResult" class="lab-result" aria-live="polite" hidden>
+    <div class="lab-verdict-row">
+      <span id="labDecision" class="lab-decision"></span>
+      <span id="labTiming" class="lab-timing mono"></span>
+      <span id="labMeta" class="lab-meta mono"></span>
+    </div>
+    <ul id="labClauses" class="why-clauses"></ul>
+    <p id="labSummary" class="why-summary"></p>
+  </div>
+</section>
+
+
+<main class="layout">
+  <section class="stage" aria-label="Call stage">
+    <h2 class="sr-only">Live Demo Simulator <small>same ConversationRelay protocol as a real call</small></h2>
+    <div id="emergencyBanner" class="emergency-banner" role="alert" aria-live="assertive" hidden>
+      <div class="em-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2.5 20h19L12 3Z"/><path d="M12 10v4"/><path d="M12 17.5v.01"/></svg>
+      </div>
+      <div class="em-body">
+        <strong><span class="em-pulse" aria-hidden="true"></span>🚨 LIVE EMERGENCY ESCALATION</strong>
+        <span id="emergencyDetails"></span>
+        <span class="em-responders">Night supervisor and security desk notified · safety instructions stay with the caller<span class="demo-sim-note"> · Demo simulation (live via Twilio once connected)</span></span>
+      </div>
+    </div>
+
+    <div class="idle-hero">
+      <div class="hero-main">
+      <div class="hero-copy-col">
+      <div class="hero-mark" aria-hidden="true">
+        <span class="ring r1"></span><span class="ring r2"></span>
+        <svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9a6 6 0 0 1 12 0c0 5 2 6 2 6H4s2-1 2-6Z"/><path d="M10 19a2 2 0 0 0 4 0"/></svg>
+      </div>
+      <h2 class="hero-title" aria-label="After-hours voice dispatch, live in seconds">
+        <span class="kin-line" aria-hidden="true"><span class="kin-word" style="--i:0">After-hours</span> <span class="kin-word" style="--i:1">voice</span> <span class="kin-word" style="--i:2">dispatch,</span></span>
+        <span class="kin-rotator" aria-hidden="true">
+          <span class="kin-phrase is-active" id="kinPhrase">live in seconds</span>
+        </span>
+      </h2>
+      <p class="hero-copy">NightBell answers residents after hours in English and Hindi, logs the ticket, sends the right technician, and escalates life-safety hazards before the language model ever replies.</p>
+      <div class="hero-actions">
+        <button id="scenario" class="cta">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg>
+          Play scripted demo
+        </button>
+        <button id="start" class="cta-secondary">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2Z"/></svg>
+          Start live call
+        </button>
+      </div>
+      </div>
+      <div class="orb-scene" id="orbScene" aria-hidden="true">
+        <div class="orb-tilt" id="orbTilt">
+          <div class="orb">
+            <span class="orb-ring orb-ring-a"><i class="orb-sat"></i></span>
+            <span class="orb-ring orb-ring-b"><i class="orb-sat sat-b"></i></span>
+            <span class="orb-ring orb-ring-c"></span>
+            <span class="orb-glass">
+              <span class="orb-wave"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+              <svg class="orb-bell" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9a6 6 0 0 1 12 0c0 5 2 6 2 6H4s2-1 2-6Z"/><path d="M10 19a2 2 0 0 0 4 0"/></svg>
+              <span class="orb-spec"></span>
+            </span>
+            <span class="orb-floor"></span>
+          </div>
+        </div>
+      </div>
+      </div>
+      <div class="setup">
+        <label class="field">
+          <span class="field-label">Caller</span>
+          <select id="caller">
+            <option value="+919800000001">Priya Nair · B-1204 (known resident)</option>
+            <option value="+919800000003">Sunita Sharma · C-0701 (prefers Hindi)</option>
+            <option value="+919700000099">Unknown number</option>
+          </select>
+        </label>
+        <label class="field" for="voiceSel">
+          <span class="field-label">Voice</span>
+          <select id="voiceSel" title="Natural Indian voice used by the simulator"><option value="auto">Auto · English (en-IN) &amp; Hindi (hi-IN) voice</option></select>
+        </label>
+      </div>
+      <p class="hero-foot">Same ConversationRelay protocol as a real phone call · life-safety checks run before the LLM</p>
+      <div class="bento-strip" aria-label="What NightBell does">
+        <article class="bento-tile reveal-on-scroll" style="--d:0">
+          <div class="bento-top"><span class="bento-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6l-8-3Z"/><path d="m9 12 2 2 4-4"/></svg></span><strong>Pre-LLM safety triage</strong></div>
+          <p>Life-safety checks run before the language model replies, and negated hazards are ignored.</p>
+          <div class="hazard-tags" aria-hidden="true"><span>gas</span><span>fire</span><span>electrical</span><span>lift</span></div>
+        </article>
+        <article class="bento-tile reveal-on-scroll" style="--d:1">
+          <div class="bento-top"><span class="bento-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4V5Z"/></svg></span><strong>Bilingual voice</strong></div>
+          <p>Greets and replies in the caller's language, English or Hindi.</p>
+          <div class="lang-pair" aria-hidden="true"><span>EN-IN</span><span lang="hi-IN">HI-IN · हिन्दी</span></div>
+        </article>
+        <article class="bento-tile reveal-on-scroll" style="--d:2">
+          <div class="bento-top"><span class="bento-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8Z"/></svg></span><strong>Zero-lag ops sync</strong></div>
+          <p>Tickets, crew and the tool log update in the same frame as the agent's reply.</p>
+          <div class="sync-pulse" aria-hidden="true"><span class="sync-dot"></span><span class="sync-bars"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></div>
+        </article>
+      </div>
+    </div>
+
+    <div class="live-head">
+      <div class="caller-id">
+        <span class="avatar" id="callerAvatar" aria-hidden="true">P</span>
+        <div class="caller-text">
+          <span class="call-state"><span class="rec-dot" aria-hidden="true"></span><span id="callStateText">Live call</span></span>
+          <strong id="callerNow">Priya Nair · B-1204</strong>
+        </div>
+      </div>
+      <div class="agent-state">
+        <span class="wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+        <div id="speaking" class="speaking" role="status" aria-live="polite" hidden>🔊 Agent speaking…</div>
+      </div>
+      <div class="live-controls">
+        <button id="interrupt" class="warn" disabled>
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
+          ✋ Interrupt agent
+        </button>
+        <button id="hangup" class="hangup" title="End this live call" aria-label="End call" disabled>
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.68 13.31a16 16 0 0 0 3.41 2.6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7 2 2 0 0 1 1.72 2v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.42 19.42 0 0 1-3.33-2.67m-2.67-3.34a19.79 19.79 0 0 1-3.07-8.63A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91"/><line x1="23" y1="1" x2="1" y2="23"/></svg>
+          End call
+        </button>
+      </div>
+    </div>
+
+    <div id="whyMini" class="why-mini" role="status" aria-live="polite" aria-label="Safety Guardrail verdict" hidden></div>
+
+    <div class="transcript-wrap">
+      <div class="transcript-head">
+        <h2>Live transcript</h2>
+        <span class="transcript-hint">Caller on the right · NightBell on the left</span>
+      </div>
+      <div id="transcript" class="scroll transcript"><p class="empty">Start a call to see the conversation.</p></div>
+    <div id="stickyAckBar" class="sticky-ack-bar" role="region" aria-label="Technician acknowledgement actions" aria-live="polite" hidden>
+      <div class="sticky-ack-info">
+        <span class="sticky-ack-dot" aria-hidden="true"></span>
+        <strong id="stickyAckTitle">Awaiting technician ACK</strong>
+        <span id="stickyAckSub" class="sticky-ack-sub"></span>
+      </div>
+      <div class="sticky-ack-actions" id="stickyAckActions"></div>
+    </div>
+    </div>
+
+    <div id="endedBar" class="ended-bar" role="status" hidden>
+      <div class="ended-text">
+        <strong>Call ended</strong>
+        <span>The transcript and tickets from this call stay below. Start another call whenever you're ready.</span>
+      </div>
+      <div class="ended-actions">
+        <button type="button" id="startAgain" class="cta">Start new call</button>
+        <button type="button" id="scenarioAgain" class="cta-secondary">Play scripted demo</button>
+      </div>
+    </div>
+
+    <div class="composer">
+      <div id="voiceBar" class="voice-bar" data-state="idle" hidden>
+        <div id="micStatus" class="mic-status" role="status" aria-live="polite">
+          <span class="mic-indicator" aria-hidden="true"><i></i></span>
+          <span id="micStatusText"></span>
+        </div>
+        <div class="voice-actions">
+          <button type="button" id="retryMic" class="retry-mic" title="Retry microphone access" aria-label="Retry mic" hidden>🎤 Retry mic</button>
+          <button type="button" id="mic" title="Mute your microphone; spoken replies will continue" aria-label="Mute mic" aria-pressed="false" disabled>🎙️ Mute mic</button>
+        </div>
+      </div>
+      <form id="say" class="say">
+        <input id="utterance" autocomplete="off" placeholder="Type what the caller says…" disabled />
+        <button type="submit" class="primary" disabled id="sendBtn">Send</button>
+        <span id="queueBadge" class="queue-badge" role="status" aria-live="polite" hidden></span>
+      </form>
+      <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
+
+      <details class="tools" id="toolsPanel" open>
+        <summary>
+          <span class="quick-label" id="quickLabel">Quick phrases <small>— click to start a call automatically</small></span>
+          <span class="tools-keys" aria-hidden="true">Keypad 1 · 9 · 0</span>
+        </summary>
+        <div class="tools-body">
+          <div class="chips hero-scenarios" role="group" aria-label="Hero scenarios">
+            <button data-say="Water is leaking under my kitchen sink" data-follow="Wait, water is reaching the electrical switchboard!" title="Routine sink leak, then a mid-call interruption that escalates to an electrical emergency">⚡ Mid-call escalation: sink leak → switchboard</button>
+            <button data-say="Switchboard se chingariyaan ud rahi hain, aag nahi hai" title="Plural Hinglish sparks with negated fire">🔥 Hinglish sparks + negated fire</button>
+            <button data-say="My kitchen tap drips once in a while. Is that urgent or can it wait?" data-follow="Yes, please log it" title="Routine drip asks consent, then logs after yes">💧 Routine drip → consent → ticket</button>
+          </div>
+          <details class="more-phrases" id="morePhrases">
+            <summary>More test phrases</summary>
+          <div class="chips" role="group" aria-labelledby="quickLabel">
+            <button data-caller="+919800000003" data-say="मेरे बाथरूम में पानी लीक हो रहा है।">🇮🇳 Hindi: Sunita water leak</button>
+            <button data-caller="+919800000003" data-say="मेरी माँ लिफ्ट में फँस गई हैं, मदद कीजिए!">🚨 Hindi: Sunita lift emergency</button>
+            <button data-say="Plumber kab tak aayega?">🔎 Hindi: Plumber कब तक?</button>
+            <button data-say="The power trip left us with no electricity.">💡 Power trip</button>
+            <button data-say="Hi, water is leaking from my kitchen ceiling and it's spreading.">💧 Ceiling leak</button>
+            <button data-say="Wait, also the kitchen lights are flickering and there's water near the switch.">⚡ Water near switch</button>
+            <button data-say="What's the status of my ticket?">🔎 Status</button>
+            <button data-say="I can smell gas in the kitchen.">🧯 Gas smell</button>
+            <button data-say="My mother is stuck in the lift in C block.">🛗 Lift stuck</button>
+            <button data-say="The bedroom door lock is jammed, I'm locked out.">🔑 Lockout</button>
+            <button data-say="That's all, thank you, bye.">👋 Goodbye</button>
+          </div>
+          </details>
+          <div class="dtmf">
+            <span class="dtmf-label">Keypad</span>
+            <button data-digit="1" disabled><b>1</b> status</button>
+            <button data-digit="9" disabled><b>9</b> repeat</button>
+            <button data-digit="0" disabled><b>0</b> supervisor</button>
+          </div>
+        </div>
+      </details>
+    </div>
+  </section>
+
+  <aside class="rail" aria-label="Operations">
+    <section class="card rail-card tickets reveal-on-scroll">
+      <div class="card-head">
+        <h2>Active tickets <span id="ticketCount" class="count">0</span></h2>
+      </div>
+      <div id="tickets" class="scroll"><p class="empty">No tickets yet. Tickets appear here the moment NightBell logs one.</p></div>
+    </section>
+
+    <section class="card rail-card safety-why" id="safetyWhy" aria-label="Safety Guardrail, why" aria-live="polite" hidden>
+      <div class="why-head">
+        <h2><span class="why-shield" aria-hidden="true">🛡️</span> Safety Guardrail <span class="why-dot" aria-hidden="true">·</span> Why</h2>
+        <span id="whyOutcome" class="why-outcome"></span>
+      </div>
+      <p id="whyUtterance" class="why-utterance"></p>
+      <ul id="whyClauses" class="why-clauses"></ul>
+      <p id="whySummary" class="why-summary"></p>
+      <details id="whyHistory" class="why-history" hidden>
+        <summary>Earlier checks <span id="whyHistoryCount" class="tab-count">0</span></summary>
+        <ol id="whyHistoryList"></ol>
+      </details>
+    </section>
+
+    <section class="card rail-card ops reveal-on-scroll" style="--d:1">
+      <div class="tabs" role="tablist" aria-label="Crew and tool log">
+        <button type="button" role="tab" id="tabCrew" aria-controls="paneCrew" aria-selected="true">On-shift crew <span id="crewCount" class="tab-count">0</span></button>
+        <button type="button" role="tab" id="tabLog" aria-controls="paneLog" aria-selected="false" tabindex="-1">Tool log <span id="toolCount" class="tab-count">0</span></button>
+      </div>
+      <div class="pane" id="paneCrew" role="tabpanel" aria-labelledby="tabCrew">
+        <h2 class="sr-only">Night crew &amp; escalations</h2>
+        <div id="crew"></div>
+        <div class="esc-head">Escalations</div>
+        <div id="escalations"><p class="empty">No escalations.</p></div>
+      </div>
+      <div class="pane" id="paneLog" role="tabpanel" aria-labelledby="tabLog" hidden>
+        <h2 class="sr-only">Action log</h2>
+        <div id="actions" class="scroll"><p class="empty">Tool calls appear here as the agent works.</p></div>
+      </div>
+    </section>
+  </aside>
+</main>
+
+<footer>NightBell · Twilio Voice AI Hackathon prototype · ConversationRelay + bring-your-own LLM (Groq / Gemini) with offline fallback</footer>
+<script src="/app.js?v=16"></script>
+</body>
+</html>

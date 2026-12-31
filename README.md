@@ -1,2 +1,176 @@
-# Night-bell
-NightBell — Safety-first multilingual (English/Hindi/Hinglish) AI voice receptionist for apartment night desks with deterministic pre-LLM hazard guardrails, closed-loop technician ACK escalation, and Twilio Voice integration.
+# NightBell
+
+**An after-hours voice dispatcher for apartment communities, built on Twilio ConversationRelay.**
+
+Residents call one number at night when something breaks: a ceiling leak, a power trip, a jammed lock, a gas smell. NightBell recognises the caller, understands the problem in natural speech (English or Hindi), logs a ticket, dispatches the right on-shift technician with an ETA, and escalates life-safety issues to the night supervisor. A live operations dashboard shows the transcript, every tool call, tickets, crew status and escalations as they happen.
+
+Built for the **Twilio Voice AI Hackathon** (Track 1: The Voice AI Agent).
+
+**Live demo:** https://nightbell.brn.co.in · **Source:** https://github.com/anprth/nightbell-voice-ai
+
+## Try it in one command (no Twilio account, no API keys needed)
+
+Requires Node.js 22.6+ (developed on Node 24).
+
+~~~bash
+npm install && npm start
+~~~
+
+Open **http://localhost:8080** and click **Start live call**, or click **Play scripted demo**. A live call automatically speaks the greeting and then listens continuously, in English or Hindi. NightBell stops listening while it thinks and speaks, and resumes after each reply. Use **Mute mic / Unmute mic**, type into the text box, tap the quick-phrase chips, press the keypad buttons, or click **Interrupt agent** to barge in. If the microphone is unavailable, spoken replies and typing continue to work. The scripted demo never opens the microphone. If GROQ_API_KEY or GEMINI_API_KEY is set in the environment, NightBell uses that LLM; otherwise it runs a built-in offline dispatcher, so the demo always works.
+
+Headless simulated call from the terminal:
+
+~~~bash
+node scripts/sim-call.mjs ws://localhost:8080/sim
+~~~
+
+Run the tests:
+
+~~~bash
+npm test
+~~~
+
+## Community knowledge
+
+`knowledge/lakeview-residency.md` contains the Lakeview Residency building layout, resident and crew directory, facility schedules, emergency procedures and community policies. These are illustrative details for the fictional demo community. The server loads and caches this file at startup and includes it in the LLM system prompt. The offline engine uses the same file to answer community questions without creating maintenance tickets. Edit the file and restart the server to apply changes. Life-safety checks still run before the LLM.
+
+## Voice
+
+The browser simulator used to speak with the browser's built-in `speechSynthesis`, which sounds robotic. It now asks `POST /api/tts` for natural Indian neural audio and plays it with an HTML `<audio>` element. The voices follow the ones chosen for Genie Payil (approved video/voice standard, 24 Dec 2026):
+
+| Role in Genie Payil | Provider and voice |
+| --- | --- |
+| Teacher | Google Gemini 3.1 Flash TTS preview, voice **Sulafat** (warm Indian teacher style prompt) |
+| Quiz / Challenge Coach | Sarvam Bulbul **bulbul:v4-flash**, speaker **shabana_en_edtech** |
+| Kid Sidekick | Sarvam Bulbul **bulbul:v4-flash**, speaker **nupur_en_kids** |
+| Free Indian-English neural voices auditioned for Payil | Microsoft Edge **en-IN-NeerjaExpressiveNeural**, en-IN-NeerjaNeural, en-IN-PrabhatNeural |
+
+How the simulator picks a voice (Auto):
+
+1. **Sarvam Bulbul v4 Flash, Shabana** when `SARVAM_API_KEY` is set and the account has credit. Hindi replies are sent as `hi-IN`.
+2. **Microsoft Edge neural**, `en-IN-NeerjaExpressiveNeural` for English and `hi-IN-SwaraNeural` for Hindi. This needs no API key and no Python, so `npm start` speaks with a natural Indian voice straight away.
+3. If the server cannot synthesize, the browser falls back to `speechSynthesis`, preferring an `en-IN` / `hi-IN` voice.
+
+The **Voice** menu in the simulator lets you switch between Auto, the two Sarvam Payil voices, Gemini Sulafat (Payil teacher voice, needs `GEMINI_API_KEY`), and the Edge Neerja / Prabhat voices. Gemini Sulafat can also join the automatic chain with `TTS_GEMINI=auto`; it is left out by default because it took about 3-5 seconds per line in testing, against well under a second for Edge. Audio is cached in memory, so repeated lines play instantly.
+
+**Interrupt agent**, a new caller turn while the agent is talking, hanging up, and changing the voice all stop the current audio immediately and cancel any TTS request still in flight.
+
+Real phone calls are spoken by Twilio ConversationRelay, which now uses Google **Chirp 3 HD** Indian voices: `en-IN-Chirp3-HD-Aoede` and `hi-IN-Chirp3-HD-Aoede` (Twilio lists these in its Text-to-Speech voice table). Override them with `RELAY_TTS_PROVIDER`, `RELAY_VOICE_EN_IN` and `RELAY_VOICE_HI_IN`, for example `en-IN-Neural2-A` / `hi-IN-Neural2-A`, or Twilio's ElevenLabs defaults for en-IN and hi-IN.
+
+## Architecture
+
+~~~mermaid
+flowchart LR
+  Caller((Resident phone)) -- PSTN --> Twilio[Twilio Voice]
+  Twilio -- "TwiML Connect + ConversationRelay" --> CR[ConversationRelay<br/>STT Deepgram, TTS Google Chirp 3 HD en-IN / hi-IN<br/>turn-taking and barge-in]
+  CR <-- "WebSocket /ws: setup, prompt, interrupt, dtmf / text tokens, end" --> Relay[RelaySession protocol handler]
+  Browser[Live Demo Simulator in browser] <-- "same protocol on /sim" --> Relay
+  Browser -- "POST /api/tts: natural Indian voice" --> TTS[Simulator voice<br/>Sarvam Bulbul / Gemini Sulafat<br/>Edge Indian neural, no key]
+  Relay --> Agent[AgentSession: NightBell brain]
+  Agent -- "safety check first" --> Guard[Deterministic safety guardrail<br/>gas, fire, electrical, lift, medical]
+  Agent -- "streaming + tool calls" --> LLM[Groq gpt-oss-20b<br/>fallback Gemini Flash-Lite<br/>fallback offline rules]
+  Agent --> Tools[Tool layer<br/>lookup_resident, create_ticket, dispatch_technician<br/>update_ticket, escalate_emergency, get_ticket_status, cancel_ticket]
+  Tools --> Store[(Operations data<br/>residents, crew, tickets)]
+  Relay -- events --> Bus[Event bus]
+  Tools -- events --> Bus
+  Bus -- "Server-Sent Events /events" --> Dash[Live operations dashboard]
+~~~
+
+### Call flow
+
+1. Twilio answers the call and requests POST /voice. NightBell returns TwiML with Connect (action /voice/complete) and ConversationRelay pointing at wss://.../ws, plus a welcome greeting, barge-in enabled, DTMF detection, speech hints, and English (India) and Hindi language profiles.
+2. ConversationRelay opens the WebSocket and sends a setup message (call SID, caller number). NightBell matches the caller ID to the resident directory.
+3. Each finished caller turn arrives as a prompt with last: true. Partial prompts are shown on the dashboard but not acted on.
+4. Safety guardrail: every utterance is checked for gas, fire or smoke, electrical hazards (including water near switches), lift entrapment and medical emergencies before the LLM runs. A hit escalates immediately with fixed safety advice.
+5. Otherwise the LLM streams a reply and may call tools. Tool rounds run first; the final answer is streamed to Twilio sentence by sentence as text tokens, so speech starts early. The turn ends with a text message whose last flag is true.
+6. If the caller barges in, Twilio sends interrupt. NightBell handles it immediately (not queued behind the current turn), aborts generation, and remembers what the caller heard so it does not repeat itself.
+7. Keypad: 1 for ticket status, 9 to repeat the last reply, 0 for the night supervisor. Asking for a person or pressing 0 sends end with handoffData; /voice/complete then dials SUPERVISOR_PHONE_NUMBER if configured, or tells the caller the supervisor will call back.
+8. Saying goodbye ends the session politely with end.
+
+## Connect a real Twilio number (3 steps)
+
+1. **Run NightBell and expose it.** Run npm start. The current deployment is available at https://nightbell.brn.co.in through a named Cloudflare Tunnel. For your own deployment, open a tunnel, for example cloudflared tunnel --url http://localhost:8080 or ngrok http 8080, and copy the https URL.
+2. **Point the number at it.** In Twilio Console, open Phone Numbers, choose your number, and under Voice configuration set "A call comes in" to Webhook, URL https://YOUR-TUNNEL/voice, method HTTP POST.
+3. **Set the public URL and call.** Restart the server with PUBLIC_BASE_URL=https://YOUR-TUNNEL npm start so the TwiML advertises wss://YOUR-TUNNEL/ws, then dial the number. For the current deployment, replace YOUR-TUNNEL with nightbell.brn.co.in; its Twilio webhook is https://nightbell.brn.co.in/voice.
+
+Notes:
+- ConversationRelay is **not available on Twilio trial accounts**. The hackathon offers registered participants a free USD $25 promo code (request by 22 Jan 2027, 12:00 PM PT; requests are not fulfilled from 23 Dec to 4 Jan). It is applied when upgrading the trial.
+- For production set VALIDATE_TWILIO_SIGNATURE=true and TWILIO_AUTH_TOKEN; webhooks and the WebSocket handshake are then checked against X-Twilio-Signature.
+- Optional outbound demo: POST /voice/outbound with a JSON body {"to":"+91..."} places a call using TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_PHONE_NUMBER and PUBLIC_BASE_URL. It refuses safely if they are missing.
+
+## Configuration
+
+See .env.example. Secrets are read only from environment variables and are never logged.
+
+| Variable | Purpose |
+| --- | --- |
+| LLM_PROVIDER | auto (Groq, then Gemini, then rules), groq, gemini, or rules |
+| GROQ_API_KEY, GROQ_MODEL | Primary LLM (default openai/gpt-oss-20b, low reasoning effort for latency) |
+| GEMINI_API_KEY, GEMINI_MODEL | Fallback LLM (default gemini-3.5-flash-lite) |
+| PUBLIC_BASE_URL | Public https URL used to build the wss:// ConversationRelay URL |
+| VALIDATE_TWILIO_SIGNATURE, TWILIO_AUTH_TOKEN | Request validation |
+| TWILIO_ACCOUNT_SID, TWILIO_PHONE_NUMBER, SUPERVISOR_PHONE_NUMBER | Outbound calls and live handoff |
+| TTS_PROVIDER, TTS_VOICE | Simulator voice: auto (default), sarvam, gemini, edge, browser; default voice id |
+| SARVAM_API_KEY, SARVAM_TTS_MODEL, SARVAM_TTS_SPEAKER, SARVAM_TTS_PACE | Sarvam Bulbul (Payil Genie: bulbul:v4-flash, shabana_en_edtech) |
+| GEMINI_TTS_MODEL, GEMINI_TTS_VOICE, TTS_GEMINI | Gemini Sulafat (Payil Genie teacher voice); TTS_GEMINI=auto adds it to the automatic chain |
+| EDGE_TTS_VOICE_EN, EDGE_TTS_VOICE_HI, TTS_TIMEOUT_MS | No-key Edge neural Indian voices and provider timeout |
+| RELAY_TTS_PROVIDER, RELAY_VOICE_EN_IN, RELAY_VOICE_HI_IN | ConversationRelay voices for real calls |
+
+## Closed-loop technician dispatch
+
+Dispatch does not stop at assigning a technician. Every dispatched ticket waits for the technician to acknowledge it:
+
+- **Awaiting ACK.** `dispatch_technician` sets `ackStatus: "pending_ack"` with `ackRequestedAt`, `ackDeadlineMs`, `ackHistory` and `callbackStatus`. The ticket card shows **⏳ Awaiting tech ACK** with three simulation buttons: **Tech Accept (1)**, **Decline (2)** and **Simulate Timeout**.
+- **Accept (1).** `ackStatus: "accepted"`, status `en_route`, and an automatic resident callback such as "Manjunath accepted ticket NB-1001 and is on the way (ETA 20 min)." The dashboard timeline announces both.
+- **Decline (2) or timeout.** NightBell re-routes to the standby backup for that trade (Farhan for plumbing, Deepak for electrical) and asks the backup to acknowledge. If no backup is free, or the backup also declines or times out, the ticket is escalated to the Night Supervisor (`ackStatus: "escalated_supervisor"`) and the resident gets a callback saying the Night Supervisor has taken over.
+- **Timeouts.** `ACK_TIMEOUT_MS` (default 45000) controls the live deadline. Timers are disabled under `node --test` and when `DISABLE_ACK_TIMERS=1`, and `store.reset()` clears any pending timer.
+- **API.** `POST /api/tickets/:id/ack` with JSON `{ "action": "accept" | "decline" | "timeout" }`.
+- **Real phone calls.** An outbound technician call points at `POST /twilio/tech-ack-twiml?ticketId=...`, which returns `<Gather numDigits="1">` saying "NightBell dispatch for flat {flat}: {summary}. Press 1 to accept, or 2 to decline." The keypad result goes to `POST /twilio/tech-ack?ticketId=...` (1 = accept, 2 = decline, no input = timeout). The outbound REST call is placed only when `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_PHONE_NUMBER`, `PUBLIC_BASE_URL` and a technician number (`TECH_PHONE_NUMBER`) are set; otherwise the dispatch call is recorded as simulated, with no errors in demo mode.
+
+## Mid-call hazard escalation
+
+If a caller reports a routine problem and then interrupts with a hazard, for example "Water is leaking under my kitchen sink" followed by "Wait, water is reaching the electrical switchboard!", the deterministic safety guardrail escalates immediately: it gives the electrical safety advice (stay clear of wet switches, switch off the main MCB only if it is dry and safe to reach), opens an emergency electrical ticket linked to the earlier routine ticket, alerts the night supervisor, and updates the Safety Guardrail · Why panel. The **Mid-call escalation** quick-phrase chip plays both turns in one click.
+
+## Verified 50-Call Benchmark
+
+`npm run benchmark` runs 50 scripted multi-turn calls through the real HTTP and WebSocket ConversationRelay stack and writes `benchmarks/results.json`. These are **automated deterministic/offline-engine benchmark results** (rules engine plus the Lakeview knowledge base, no LLM), measured on localhost. They do not measure live Groq/Gemini latency.
+
+| Category | Calls | Metric | Result |
+| --- | --- | --- | --- |
+| Life-safety emergencies | 10 | Emergency recall | 10/10 (100%) |
+| Negation and false-alarm traps | 10 | False-alarm suppression | 10/10 (100%) |
+| Routine and urgent maintenance | 10 | Ticket and trade routing accuracy | 13/13 checks (100%) |
+| Generic chat and knowledge FAQs | 10 | Zero fake tickets | 10/10 (100%) |
+| Closed-loop dispatch and keypad | 10 | Escalation and callback pass rate | 10/10 (100%) |
+| All turns | 60 turns | Response latency p50 / p95 | 1.3 ms / 5.3 ms |
+
+Overall: 50/50 calls passed.
+
+## Project layout
+
+~~~
+src/
+  server.ts     HTTP routes, WebSocket upgrade, SSE dashboard feed
+  relay.ts      ConversationRelay protocol handler (Twilio + simulator)
+  agent.ts      Conversation brain: safety guardrail, LLM tool loop, offline rules
+  llm.ts        Groq + Gemini streaming providers with tool calling
+  tools.ts      Dispatch tools and action log
+  safety.ts     Life-safety and trade detection (English + Hindi)
+  store.ts      Demo community data, spoken flat-number normalisation
+  twiml.ts      TwiML for /voice and /voice/complete
+  tts.ts        Simulator voice: Sarvam Bulbul, Gemini Sulafat, Edge Indian neural fallback
+  security.ts   Twilio signature validation
+  events.ts     Event bus for the dashboard
+public/         Dashboard + Live Demo Simulator
+scripts/        Headless simulated call, browser checks, 50-call benchmark
+benchmarks/     Verified 50-call benchmark results
+test/           node:test suites
+~~~
+
+## Tests
+
+npm test runs 128 tests covering the voice webhook and TwiML, the completion/handoff callback, signature validation, the ConversationRelay protocol (setup, prompt, partial prompts, interrupt, DTMF, error/info, malformed frames), tool calls, LLM tool-calling with a scripted fake model, provider fallback, safety escalation, spoken flat numbers, edge cases, and the simulator voice (POST /api/tts provider order, Sarvam request shape, fallbacks, caching, validation, and the ConversationRelay Indian voices).
+
+## Demo data
+
+All residents, phone numbers, technicians and tickets are fictional. Phone numbers are masked on the dashboard.
