@@ -6,7 +6,7 @@ Residents call one number at night when something breaks: a ceiling leak, a powe
 
 Built for the **Twilio Voice AI Hackathon** (Track 1: The Voice AI Agent).
 
-**Live demo:** https://nightbell.brn.co.in · **Source:** https://github.com/anprth/nightbell-voice-ai
+**Live demo:** https://nightbell.brn.co.in · **Source:** https://github.com/brntechnologies/Night-bell
 
 ## Try it in one command (no Twilio account, no API keys needed)
 
@@ -15,6 +15,8 @@ Requires Node.js 22.6+ (developed on Node 24).
 ~~~bash
 npm install && npm start
 ~~~
+
+Each dashboard normally uses its own isolated session. Open **https://nightbell.brn.co.in/?session=default** (or add `?session=default` locally) to watch real Twilio phone calls live; `?session=<id>` opens a specific dashboard session.
 
 Open **http://localhost:8080** and click **Start live call**, or click **Play scripted demo**. A live call automatically speaks the greeting and then listens continuously, in English or Hindi. NightBell stops listening while it thinks and speaks, and resumes after each reply. Use **Mute mic / Unmute mic**, type into the text box, tap the quick-phrase chips, press the keypad buttons, or click **Interrupt agent** to barge in. If the microphone is unavailable, spoken replies and typing continue to work. The scripted demo never opens the microphone. If GROQ_API_KEY or GEMINI_API_KEY is set in the environment, NightBell uses that LLM; otherwise it runs a built-in offline dispatcher, so the demo always works.
 
@@ -96,7 +98,7 @@ flowchart LR
 Notes:
 - ConversationRelay is **not available on Twilio trial accounts**. The hackathon offers registered participants a free USD $25 promo code (request by 22 Jan 2027, 12:00 PM PT; requests are not fulfilled from 23 Dec to 4 Jan). It is applied when upgrading the trial.
 - For production set VALIDATE_TWILIO_SIGNATURE=true and TWILIO_AUTH_TOKEN; webhooks and the WebSocket handshake are then checked against X-Twilio-Signature.
-- Optional outbound demo: POST /voice/outbound with a JSON body {"to":"+91..."} places a call using TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_PHONE_NUMBER and PUBLIC_BASE_URL. It refuses safely if they are missing.
+- Optional outbound demo: POST /voice/outbound with a JSON body {"to":"+91..."} places a call using TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_PHONE_NUMBER and PUBLIC_BASE_URL. It requires NIGHTBELL_ADMIN_TOKEN, sent as Authorization: Bearer <token> or X-Admin-Token: <token>, and returns 401 Unauthorized if the token is unset or does not match. It refuses safely if the Twilio settings are missing.
 
 ## Configuration
 
@@ -108,7 +110,8 @@ See .env.example. Secrets are read only from environment variables and are never
 | GROQ_API_KEY, GROQ_MODEL | Primary LLM (default openai/gpt-oss-20b, low reasoning effort for latency) |
 | GEMINI_API_KEY, GEMINI_MODEL | Fallback LLM (default gemini-3.5-flash-lite) |
 | PUBLIC_BASE_URL | Public https URL used to build the wss:// ConversationRelay URL |
-| VALIDATE_TWILIO_SIGNATURE, TWILIO_AUTH_TOKEN | Request validation |
+| VALIDATE_TWILIO_SIGNATURE, TWILIO_AUTH_TOKEN | Request validation; set VALIDATE_TWILIO_SIGNATURE=true for public deployments |
+| NIGHTBELL_ADMIN_TOKEN | Required admin token for POST /voice/outbound; the endpoint returns 401 when unset |
 | TWILIO_ACCOUNT_SID, TWILIO_PHONE_NUMBER, SUPERVISOR_PHONE_NUMBER | Outbound calls and live handoff |
 | TTS_PROVIDER, TTS_VOICE | Simulator voice: auto (default), sarvam, gemini, edge, browser; default voice id |
 | SARVAM_API_KEY, SARVAM_TTS_MODEL, SARVAM_TTS_SPEAKER, SARVAM_TTS_PACE | Sarvam Bulbul (Payil Genie: bulbul:v4-flash, shabana_en_edtech) |
@@ -131,20 +134,30 @@ Dispatch does not stop at assigning a technician. Every dispatched ticket waits 
 
 If a caller reports a routine problem and then interrupts with a hazard, for example "Water is leaking under my kitchen sink" followed by "Wait, water is reaching the electrical switchboard!", the deterministic safety guardrail escalates immediately: it gives the electrical safety advice (stay clear of wet switches, switch off the main MCB only if it is dry and safe to reach), opens an emergency electrical ticket linked to the earlier routine ticket, alerts the night supervisor, and updates the Safety Guardrail · Why panel. The **Mid-call escalation** quick-phrase chip plays both turns in one click.
 
-## Verified 50-Call Benchmark
+## Life-safety guardrails
 
-`npm run benchmark` runs 50 scripted multi-turn calls through the real HTTP and WebSocket ConversationRelay stack and writes `benchmarks/results.json`. These are **automated deterministic/offline-engine benchmark results** (rules engine plus the Lakeview knowledge base, no LLM), measured on localhost. They do not measure live Groq/Gemini latency.
+Deterministic rules run before the LLM. Emergencies stay **EMERGENCY_LOCKED** while they are open, even if the caller later asks to downgrade them.
+
+- A lockout involving a child, baby or elderly person, or an active hazard inside, opens an emergency security ticket and alerts the night supervisor, security desk and an emergency locksmith.
+- During a gas emergency, callers are told not to touch any exhaust fan, light or electrical switch.
+- Structural collapse, intrusion and snakes are escalated as emergencies. Self-harm or suicidal statements receive a supportive response with Tele-MANAS (14416 / 1-800-891-4416), Kiran (1800-599-0019) and 112, without creating a maintenance ticket.
+
+## Verified 121-Call Benchmark
+
+`npm run benchmark` runs 121 scripted calls through the real HTTP and WebSocket ConversationRelay stack and writes `benchmarks/results.json`. These are **automated deterministic/offline-engine benchmark results** (rules engine plus the Lakeview knowledge base, no LLM), measured on localhost.
+
+The roughly 1–5 ms figures are **offline deterministic guardrail latency**: local processing by the offline rules and safety guardrails. They are distinct from live LLM/voice roundtrip latency, which also includes model inference, speech recognition, speech synthesis and the network, and which this benchmark does not measure.
 
 | Category | Calls | Metric | Result |
 | --- | --- | --- | --- |
-| Life-safety emergencies | 10 | Emergency recall | 10/10 (100%) |
-| Negation and false-alarm traps | 10 | False-alarm suppression | 10/10 (100%) |
-| Routine and urgent maintenance | 10 | Ticket and trade routing accuracy | 13/13 checks (100%) |
-| Generic chat and knowledge FAQs | 10 | Zero fake tickets | 10/10 (100%) |
-| Closed-loop dispatch and keypad | 10 | Escalation and callback pass rate | 10/10 (100%) |
-| All turns | 60 turns | Response latency p50 / p95 | 1.3 ms / 5.3 ms |
+| Life-safety emergencies | 39 | Emergency recall | 39/39 (100%) |
+| Negation and false-alarm traps | 15 | False-alarm suppression | 15/15 (100%) |
+| Routine and urgent maintenance | 32 | Ticket and trade routing accuracy (checks) | 41/41 (100%) |
+| Generic chat and knowledge FAQs | 18 | Calls passed | 18/18 (100%) |
+| Closed-loop dispatch and keypad | 17 | Escalation and callback pass rate | 17/17 (100%) |
+| All turns | 129 turns | Offline deterministic guardrail latency p50 / p95 | 2.1 ms / 5.5 ms |
 
-Overall: 50/50 calls passed.
+Overall: 121/121 calls passed.
 
 ## Project layout
 
@@ -162,14 +175,16 @@ src/
   security.ts   Twilio signature validation
   events.ts     Event bus for the dashboard
 public/         Dashboard + Live Demo Simulator
-scripts/        Headless simulated call, browser checks, 50-call benchmark
-benchmarks/     Verified 50-call benchmark results
+scripts/        Headless simulated call, browser checks, 121-call benchmark
+benchmarks/     Verified 121-call benchmark results
 test/           node:test suites
 ~~~
 
 ## Tests
 
-npm test runs 128 tests covering the voice webhook and TwiML, the completion/handoff callback, signature validation, the ConversationRelay protocol (setup, prompt, partial prompts, interrupt, DTMF, error/info, malformed frames), tool calls, LLM tool-calling with a scripted fake model, provider fallback, safety escalation, spoken flat numbers, edge cases, and the simulator voice (POST /api/tts provider order, Sarvam request shape, fallbacks, caching, validation, and the ConversationRelay Indian voices).
+npm test runs 255 tests (255/255 passing in v19) covering the voice webhook and TwiML, the completion/handoff callback, signature validation, the ConversationRelay protocol (setup, prompt, partial prompts, interrupt, DTMF, error/info, malformed frames), tool calls, LLM tool-calling with a scripted fake model, provider fallback, safety escalation, spoken flat numbers, edge cases, and the simulator voice (POST /api/tts provider order, Sarvam request shape, fallbacks, caching, validation, and the ConversationRelay Indian voices).
+
+Run the v19 headless Chrome layout and interaction checks with `node --disable-warning=ExperimentalWarning scripts/v19-browser-verify.mjs`. All 21/21 checks passed at 390×844, 540×900, 1440×900 and 1920×1080, including live Twilio viewing through `?session=default`.
 
 ## Demo data
 

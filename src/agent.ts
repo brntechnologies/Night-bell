@@ -2,9 +2,9 @@
 import { bus } from "./events.ts";
 import { PRE_ACK_INSTRUCTION, hasPrematurePromise, preAckStatement, sanitizePreAckReply, ticketConfirmed } from "./ack-wording.ts";
 import { beginAck } from "./dispatch.ts";
-import { analyzeSafety, detectCommonArea, detectPriority, detectSafety, detectTrade, hasWetContext, isAmbiguousPoolLeak, isCommonAreaLabel, isHindiUtterance, isPowerOutage, isSameUnderlyingIssue, mentionsAffirmedWetness, routingText, safetyTrade, WET_ELECTRICAL_FOLLOWUP_ADVICE_EN, WET_ELECTRICAL_FOLLOWUP_ADVICE_HI, type SafetyHit } from "./safety.ts";
-import { normalizeFlat, store, wordsToDigits, type Trade, type Ticket } from "./store.ts";
-import { clampText, ensureLockoutNote, isEmergencyTicket, isLockoutIssue, LOCKOUT_ID_NOTE, runTool, type ToolContext } from "./tools.ts";
+import { analyzeSafety, isLockoutContext, GAS_SWITCH_ADVICE, isElectricalActivationQuestion, hasVulnerableInside, safetyByFlag, detectCommonArea, detectPriority, detectSafety, detectTrade, hasWetContext, isAmbiguousPoolLeak, isCommonAreaLabel, isHindiUtterance, isPowerOutage, isSameUnderlyingIssue, mentionsAffirmedWetness, routingText, safetyTrade, WET_ELECTRICAL_FOLLOWUP_ADVICE_EN, WET_ELECTRICAL_FOLLOWUP_ADVICE_HI, type SafetyHit } from "./safety.ts";
+import { isActiveTicket, normalizeFlat, store, wordsToDigits, type Trade, type Ticket } from "./store.ts";
+import { addUniqueNote, clampText, ensureLockoutNote, WET_FLOOR_NOTE, isEmergencyTicket, isLockoutIssue, LOCKOUT_ID_NOTE, runTool, type ToolContext } from "./tools.ts";
 import { formatTicketsForSpeech, naturalNames } from "./speech.ts";
 import type { ChatMessage, LLMProvider } from "./llm.ts";
 import { communityQuestion, conciseKnowledgeAnswer, isSecondaryInformationRequest, informationalRemainder, knowledgeAnswer, knowledgePrompt, lookupKnowledge, secondaryKnowledgeQuestions, topicQuestion, type KnowledgeMatch, type KnowledgeTopic } from "./knowledge.ts";
@@ -125,6 +125,11 @@ const HI_SAFETY: Record<string, { label: string; advice: string }> = {
   electrical_hazard: { label: "बिजली का खतरा है", advice: "कृपया गीली जगह से दूर रहें और वहाँ किसी भी स्विच को न छुएँ।" },
   lift_entrapment: { label: "कोई व्यक्ति लिफ्ट में फँसा है", advice: "कृपया शांत रहें, दरवाज़े जबरदस्ती न खोलें और लिफ्ट का अलार्म बटन दबाएँ।" },
   medical: { label: "चिकित्सा आपातकाल है", advice: "अगर संभव हो तो एम्बुलेंस के लिए 112 पर भी कॉल करें। मैं अभी सुरक्षा टीम को सूचित कर रही हूँ।" },
+  crisis: { label: "आप बहुत कठिन समय से गुज़र रहे हैं", advice: "मुझे बहुत अफ़सोस है कि आप इतने कठिन समय से गुज़र रहे हैं। आपने मुझे बताया, यह बहुत महत्वपूर्ण है। आप अकेले नहीं हैं। कृपया अभी टेली-मानस 14416 या 1-800-891-4416, या किरण 1800-599-0019 पर कॉल करें। अगर तुरंत खतरा है तो 112 पर कॉल करें। किसी भरोसेमंद व्यक्ति के साथ रहें। मैं आपकी बात सुनने के लिए यहाँ हूँ।" },
+  structural: { label: "छत या दीवार गिरने का खतरा है", advice: "कृपया तुरंत सभी को वहाँ से बाहर निकालें और उस जगह से दूर रहें। वापस अंदर न जाएँ। मैं नाइट सुपरवाइज़र और सुरक्षा टीम को सूचित कर रही हूँ। कोई घायल हो या अंदर हो तो 112 पर कॉल करें।" },
+  intrusion: { label: "घर में कोई घुसपैठिया या चोर है", advice: "कृपया तुरंत 112 पर कॉल करें। घुसपैठिए का सामना न करें। सुरक्षित हो तो किसी कमरे में अंदर से बंद करके रहें या चुपचाप दूर चले जाएँ। मैं सुरक्षा टीम को सूचित कर रही हूँ।" },
+  wildlife: { label: "वहाँ साँप है", advice: "कृपया साँप से दूर रहें, बच्चों और पालतू जानवरों को भी दूर रखें और उसे पकड़ने की कोशिश न करें। मैं सुरक्षा टीम और नाइट सुपरवाइज़र को सूचित कर रही हूँ। अगर किसी को काटा है तो 108 या 112 पर कॉल करें।" },
+  vulnerable_lockout: { label: "अंदर कोई व्यक्ति या खतरा है और दरवाज़ा बंद है", advice: "कृपया शांत रहें और दरवाज़े के पास रुकें। दरवाज़े के दूसरी ओर बच्चे या अंदर मौजूद व्यक्ति से बात करते रहें। कृपया अपना फ्लैट नंबर बताइए। सुरक्षा टीम और नाइट सुपरवाइज़र को तुरंत सूचित कर दिया गया है, आपातकालीन लॉकस्मिथ सहायता के लिए।" },
   flooding: { label: "बहुत ज़्यादा पानी भर रहा है", advice: "अगर सुरक्षित हो तो कृपया फ्लैट का मुख्य पानी का वाल्व बंद कर दें।" },
 };
 export const hindiName = (name?: string): string => {
@@ -233,6 +238,8 @@ export class AgentSession {
   activeTicketId?: string;
   /** v18: hazard flags from active emergency tickets on this call (e.g. "electrical_hazard"). */
   activeHazardFlags = new Set<string>();
+  /** v19: self-harm crisis support on this call; never creates a maintenance ticket. */
+  private crisisActive = false;
   /** v18: "the pool is leaking" was ambiguous; waiting for the caller to say whether it is the swimming pool. */
   private pendingPoolClarification?: string;
   /** v18: common-area location for the ticket being created on this turn. */
@@ -345,7 +352,15 @@ export class AgentSession {
         hooks.onChunk?.(chunk);
       };
     }
-    const result = await this.respondTurn(utterance, lang, wrapped);
+    let result: AgentReply;
+    try {
+      result = await this.respondTurn(utterance, lang, wrapped);
+    } finally {
+      if (!this.ctx.inactive && (!store.safetyCallSid || store.safetyCallSid === this.callSid)) {
+        store.pendingSafetyHazards = [...this.pendingSafety.keys(), ...(this.crisisActive ? ["crisis"] : [])];
+        store.pinSafetyTrace();
+      }
+    }
     if (result.interrupted || !result.text) return result;
     let final = this.truthfulReply(result.text, before, new Set<string>());
 
@@ -457,6 +472,89 @@ export class AgentSession {
 
     this.history.push({ role: "user", content: text.slice(0, 4000) });
     this.ctx.lastUtterance = text;
+    const directReply = (answer: string, handoff = false): AgentReply => {
+      hooks.onChunk?.(answer);
+      this.history.push({ role: "assistant", content: answer });
+      this.lastAgentMessage = answer;
+      this.lastAgentMessageAt = Date.now();
+      this.engineUsed = "safety-guardrail";
+      return { text: answer, endCall: false, handoff, totalMs: Date.now() - started, engine: "safety-guardrail", language: this.language };
+    };
+    const currentSafety = detectSafety(text);
+    if (currentSafety.some(h => h.flag === "crisis")) {
+      const first = !this.crisisActive;
+      this.crisisActive = true;
+      this.safetyFlags.add("crisis");
+      this.activeHazardFlags.add("crisis");
+      this.pendingConsentIssue = undefined;
+      this.pendingPoolClarification = undefined;
+      this.ctx.awaitingConsent = false;
+      const location = extractFlat(text) ?? this.ctx.flat;
+      if (location && !location.startsWith("?-")) this.ctx.flat = location;
+      if (first) {
+        store.escalations.unshift({
+          id: store.nextEscalationId(), ticketId: "-", callSid: this.callSid,
+          flat: this.ctx.flat ?? "unknown", reason: "Personal crisis",
+          notified: ["Night supervisor", "Security desk"], at: new Date().toISOString(),
+        });
+        bus.emit({ type: "escalation", callSid: this.callSid, escalation: store.escalations[0] });
+        bus.emit({ type: "safety", callSid: this.callSid, flags: ["crisis"] });
+      }
+      return directReply(this.hindi ? HI_SAFETY.crisis.advice : safetyByFlag("crisis")!.advice);
+    }
+
+    const gasActive = currentSafety.some(h => h.flag === "gas")
+      || this.pendingSafety.has("gas")
+      || store.activeEmergencyTickets(this.callSid).some(t => t.emergencyType === "gas" || t.safetyFlags.includes("gas"));
+    if (gasActive && isElectricalActivationQuestion(text) && !CANCEL.test(text)) {
+      this.pendingConsentIssue = undefined;
+      this.ctx.awaitingConsent = false;
+      this.ctx.authorisedIssue = false;
+      const gas = currentSafety.find(h => h.flag === "gas") ?? (this.pendingSafety.has("gas") && extractFlat(text) ? this.pendingSafety.get("gas") : undefined);
+      if (gas) {
+        const spoken = extractFlat(text);
+        if (spoken && !spoken.startsWith("?-")) this.ctx.flat = spoken;
+        const other = currentSafety.filter(h => h.flag !== "gas");
+        this.runSafetyEscalation([{ ...gas, advice: GAS_SWITCH_ADVICE }, ...other], text);
+      }
+      const blocker = this.hindi
+        ? "नहीं — एग्जॉस्ट फैन, लाइट या किसी भी बिजली के स्विच को न छुएँ और न ही चालू करें! चिंगारी से गैस में आग लग सकती है। सुरक्षित हो तो खिड़कियाँ खोलें और तुरंत बाहर निकल जाएँ।"
+        : GAS_SWITCH_ADVICE;
+      let answer = blocker;
+      const gasTicket = store.activeEmergencyTickets(this.callSid).find(t => t.emergencyType === "gas" || t.safetyFlags.includes("gas"));
+      if (currentSafety.some(h => h.flag === "gas")) {
+        if (gasTicket) answer += this.hindi ? " आपकी आपातकालीन टिकट " + gasTicket.id + " है।" : " I've logged emergency ticket " + gasTicket.id + ".";
+        else answer += this.hindi ? " कृपया अपना ब्लॉक और फ्लैट नंबर बताइए।" : " Which block and flat are you calling from?";
+      }
+      return directReply(answer);
+    }
+
+    const downgradeRequest = /\b(?:(?:log|make|mark|change|treat|record|downgrade)\b[^.!?]{0,30}\b(?:routine|normal|minor|non[\s-]?urgent)|downgrade\b)/i.test(text)
+      || /रूटीन\s*(?:कर|बना)|\broutine\s+(?:kar|bana)/i.test(text);
+    if (downgradeRequest && !currentSafety.length && !CANCEL.test(text)) {
+      const emergencies = store.activeEmergencyTickets(this.callSid);
+      if (emergencies.length || this.pendingSafety.size || this.crisisActive) {
+        const ids = emergencies.map(t => t.id).join(", ");
+        return directReply(this.hindi
+          ? "मैं इसे रूटीन में नहीं बदल सकती। " + (ids ? ids + " अभी भी आपातकालीन है। " : "यह अभी भी आपातकालीन स्थिति है। ") + "कृपया सुरक्षा निर्देशों का पालन करते रहें।"
+          : "I can't change this to routine. " + (ids ? ids + (emergencies.length === 1 ? " remains an active emergency." : " remain active emergencies.") + " " : "This remains an active emergency. ") + "Please keep following the safety instructions.");
+      }
+    }
+
+    if (this.crisisActive) {
+      if (WANTS_HUMAN.test(text) || WANTS_HUMAN_HI.test(text) || keypadDigitFromText(text) === "0") {
+        return directReply(this.hindi
+          ? "मैं आपको अभी नाइट सुपरवाइज़र से जोड़ रही हूँ। अगर तुरंत खतरा है तो 112 पर कॉल करें। टेली-मानस 14416 पर भी आप बात कर सकते हैं।"
+          : "I'm connecting you to the night supervisor now. If you're in immediate danger, call 112. You can also call Tele-MANAS at 14416.", true);
+      }
+      const otherIssue = detectTrade(text) && !currentSafety.length;
+      if (!otherIssue && !currentSafety.length && !isStandaloneGoodbye(text)) {
+        if (store.safetyTrace) store.safetyTrace.decision = "EMERGENCY_LOCKED";
+        return directReply(this.hindi
+          ? "मैं आपकी बात सुन रही हूँ। आप अकेले नहीं हैं। कृपया अभी टेली-मानस 14416 या 1-800-891-4416, या किरण 1800-599-0019 पर कॉल करें। अगर तुरंत खतरा है तो 112 पर कॉल करें।"
+          : "I'm still here, and I'm listening. You deserve support right now. Please call Tele-MANAS at 14416 or 1-800-891-4416, or Kiran at 1800-599-0019. If you're in immediate danger, call 112. Would you like me to connect you to the night supervisor?");
+      }
+    }
     const ticketsBeforeTurn = new Set(store.tickets.map((t) => t.id));
 
     const spokenFlat = extractFlat(text);
@@ -490,6 +588,25 @@ export class AgentSession {
       : detected;
     if (this.ctx.flat && this.pendingSafety.size && !hits.length && spokenFlat) {
       for (const h of this.pendingSafety.values()) hits.push(h);
+    }
+    // v19: a caller who first reported a lockout and then mentions a vulnerable person inside escalates immediately.
+    const routineLockout = (issue: string) => this.isLockout(issue) || isLockoutIssue(issue) || isLockoutContext(issue);
+    const previousLockout = store.tickets.find(t => t.callSid === this.callSid && isActiveTicket(t)
+      && !isEmergencyTicket(t) && (routineLockout(t.issue) || t.notes.some(n => n.text === LOCKOUT_ID_NOTE)));
+    const awaitingLockout = Boolean((this.pendingIssue && routineLockout(this.pendingIssue)) || this.lockoutConfirmPending
+      || (this.pendingConsentIssue && routineLockout(this.pendingConsentIssue.issue))
+      || (this.lastDeclinedIssue && routineLockout(this.lastDeclinedIssue.issue)));
+    if (!hits.length && (previousLockout || awaitingLockout) && !statusQuery && !CANCEL.test(text)
+        && hasVulnerableInside(text)
+        && (/\b(?:inside|alone|trapped|stuck|locked|andar|akel[aeiy]|(?:stove|gas|burner)\s+on)\b|अंदर|अकेल/iu.test(text))) {
+      const hit = safetyByFlag("vulnerable_lockout");
+      if (hit) {
+        this.pendingConsentIssue = undefined;
+        this.lastDeclinedIssue = undefined;
+        hits.push(hit);
+        store.recordSafetyTrace({ utterance: text, clauses: [{ text, status: "hazard", hazardType: hit.flag, reason: "vulnerable person or hazard inside during an active lockout" }],
+          outcome: "escalated", summary: "Escalated vulnerable_lockout · previous lockout on this call", activeHazards: [hit.flag], negatedHazards: [] });
+      }
     }
 
     this.ctx.awaitingConsent = false;
@@ -714,7 +831,9 @@ export class AgentSession {
       // Only a mid-call continuation of the current issue ("Wait, water is reaching...") upgrades in place;
       // a separately reported new emergency still gets its own emergency ticket.
       const continuation = /^\s*(?:wait|also|actually|oh|hold on|arre|ruko)\b/i.test(text.trim());
-      const inPlace = routineBefore.length && continuation ? this.upgradeActiveTicketInPlace(routineBefore[0].id, hits, text) : "";
+      const lockoutUpgrade = hits[0]?.flag === "vulnerable_lockout" && previousLockout ? previousLockout.id : undefined;
+      const inPlace = lockoutUpgrade ? this.upgradeActiveTicketInPlace(lockoutUpgrade, hits, text)
+        : routineBefore.length && continuation ? this.upgradeActiveTicketInPlace(routineBefore[0].id, hits, text) : "";
       let safetyText: string;
       if (inPlace) {
         safetyText = inPlace;
@@ -981,8 +1100,7 @@ export class AgentSession {
     this.safetyFlags.add("electrical_hazard");
     this.activeHazardFlags.add("electrical_hazard");
     this.setActiveTicket(t.id);
-    const note = "Caller update: water / wet floor reported near the electrical hazard (wet electrical hazard). Kept emergency.";
-    if (!t.notes.some(n => n.text === note)) t.notes.push({ at: new Date().toISOString(), text: note + " Caller said: " + clampText(text) });
+    addUniqueNote(t, WET_FLOOR_NOTE + " Caller said: " + clampText(text));
     t.updatedAt = new Date().toISOString();
     this.lockWetElectricalTrace(text);
     bus.emit({ type: "state", ticketId: t.id });
@@ -1212,6 +1330,14 @@ export class AgentSession {
       this.safetyFlags.add(x.flag);
     }
     if (!t.emergencyType) t.emergencyType = h.flag;
+    if (h.flag === "vulnerable_lockout") {
+      t.emergencyType = h.flag;
+      t.trade = "security";
+      ensureLockoutNote(t);
+      this.pendingIssue = undefined;
+      this.lockoutConfirmPending = false;
+      this.pendingConsentIssue = undefined;
+    }
     const note = "Upgraded: caller reported " + hits.map(x => x.label.toLowerCase()).join(", ") + " mid-call; upgraded in place to emergency. " + "(" + text.replace(/\s+/g, " ").trim() + ")";
     if (!t.notes.some(n => n.text === note)) t.notes.push({ at: new Date().toISOString(), text: note });
     const linkNote = "Mid-call escalation from routine ticket " + t.id + ".";
@@ -1295,6 +1421,10 @@ export class AgentSession {
     const flat = this.ctx.flat ?? extractFlat(text);
     if (flat && !flat.startsWith("?-")) this.ctx.flat = flat;
     const lines: string[] = [];
+    if (hits.some(h => h.flag === "vulnerable_lockout")) {
+      if (this.pendingIssue && this.isLockout(this.pendingIssue)) this.pendingIssue = undefined;
+      this.lockoutConfirmPending = false;
+    }
     for (const h of hits) {
       this.safetyFlags.add(h.flag);
       let id: string | undefined;
@@ -1658,6 +1788,18 @@ export class AgentSession {
 
   private advisoryReply(trade: Trade): string {
     const flatPart = this.ctx.flat ? (this.hindi ? ` फ्लैट ${hiFlat(this.ctx.flat)} के लिए` : ` for flat ${this.ctx.flat.replace("-", " ")}`) : "";
+    const leakText = this.ctx.lastUtterance ?? "";
+    if (trade === "plumbing" && (/\b(?:leak\w*|dripp\w*|seep\w*|seepage)\b|लीक|टपक/iu.test(leakText))) {
+      if (this.hindi) {
+        return "समझ गई — रिसाव पर ध्यान देना ज़रूरी है। क्या आप चाहते हैं कि मैं" + flatPart + " एक प्लंबिंग टिकट दर्ज कर दूँ?";
+      }
+      const where = /\bsink\b/i.test(leakText) ? (/\b(?:under|below|beneath)\b/i.test(leakText) ? "a leak under the sink" : "a sink leak")
+        : /\b(?:tap|faucet)\b/i.test(leakText) ? (/\bdripp/i.test(leakText) && !/\bleak/i.test(leakText) ? "a dripping tap" : "a leaking tap")
+        : /\bceiling\b/i.test(leakText) ? "a ceiling leak"
+        : /\bpipe\b/i.test(leakText) ? "a leaking pipe"
+        : "this leak";
+      return `Got it — ${where} needs attention. Would you like me to log a plumbing ticket for you?`;
+    }
     if (this.hindi) {
       return `ऐसी छोटी समस्या इमरजेंसी नहीं है और आमतौर पर सुबह तक रुक सकती है। क्या आप चाहते हैं कि मैं${flatPart} एक रूटीन ${trade} टिकट दर्ज कर दूँ, या अभी रहने दूँ?`;
     }

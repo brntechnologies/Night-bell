@@ -160,7 +160,8 @@ test("v18 #2/#4: client starts a fresh session and clears the transcript on End 
   assert.match(js, /transcript\.innerHTML = "";/);
   assert.match(js, /currentSessionId = newSessionId\(\)/);
   const css = read("public/styles.css");
-  assert.match(css, /min-height: 280px !important;\s*max-height: min\(92vh, 820px\) !important;/);
-  assert.match(css, /min-height: 360px !important;/);
+  assert.match(css, /min-height: 220px !important;\s*max-height: 46vh !important;/);
+  assert.match(css, /min-height: 180px !important;/);
+  assert.doesNotMatch(css, /height: min\(94vh, 900px\)/);
   assert.doesNotMatch(css, /mask-image/);
 });

@@ -27,8 +27,15 @@
   let interimVoice = "";
   let currentEpoch = null;
   const pageOpenedAt = Date.now();
-  // Fresh per page load: a reload or a new tab (another judge) always starts with a clean, isolated slate.
-  let currentSessionId = (() => {
+  // Fresh per page load unless ?session=<id> explicitly selects a session to monitor.
+  // ?session=default shows real Twilio phone calls.
+  const requestedSession = (() => {
+    try {
+      const value = new URLSearchParams(window.location.search).get("session");
+      return value && /^[A-Za-z0-9_-]{1,64}$/.test(value) ? value : null;
+    } catch { return null; }
+  })();
+  let currentSessionId = requestedSession || (() => {
     try { if (crypto && crypto.randomUUID) return "s-" + crypto.randomUUID().replace(/-/g, ""); } catch {}
     return "s-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 12);
   })();
@@ -176,9 +183,13 @@
     lastToolCount = n;
   }
 
+  let transcriptScrollFrame = 0;
   function scrollTranscriptToBottom() {
-    transcript.scrollTop = transcript.scrollHeight;
-    requestAnimationFrame(() => { transcript.scrollTop = transcript.scrollHeight; });
+    if (transcriptScrollFrame) cancelAnimationFrame(transcriptScrollFrame);
+    transcriptScrollFrame = requestAnimationFrame(() => {
+      transcriptScrollFrame = 0;
+      transcript.scrollTop = transcript.scrollHeight;
+    });
   }
 
   function clearEmpty(el) { const e = el.querySelector(".empty"); if (e) e.remove(); }
@@ -1095,7 +1106,8 @@
     clearSafetyWhy();
     clearEmergencyBanner();
     renderStickyAck([]);
-    if (lastState) lastState = { ...lastState, tickets: [], escalations: [], actions: [], safetyTrace: null, safetyHistory: [] };
+    if ($("ticketCount")) $("ticketCount").textContent = "0";
+    if (lastState) lastState = { ...lastState, tickets: [], activeTicketCount: 0, guardrailDecision: "CLEAR", escalations: [], actions: [], safetyTrace: null, safetyHistory: [] };
     callEnded = false;
     endReason = "";
     latencyShownForCall = null;
@@ -1106,7 +1118,7 @@
     notice("");
     clearConversation();
     refreshSeq++;
-    renderState({ ...(lastState || {}), tickets: [], escalations: [], actions: [], safetyTrace: null, safetyHistory: [],
+    renderState({ ...(lastState || {}), tickets: [], activeTicketCount: 0, guardrailDecision: "CLEAR", escalations: [], actions: [], safetyTrace: null, safetyHistory: [],
       technicians: ((lastState && lastState.technicians) || []).map(t => ({ ...t, busy: false })) });
     clearSafetyWhy();
     clearEmergencyBanner();
@@ -1129,6 +1141,7 @@
           clearConversation();
           if ($("utterance")) $("utterance").value = "";
         }
+        if (!ws && !inCall && lastState && !(lastState.tickets || []).length && $("ticketCount")) $("ticketCount").textContent = "0";
         clearSafetyWhy();
         clearEmergencyBanner();
         syncStage();
@@ -1541,7 +1554,8 @@
    * so only the new call's "Call started" line and greeting are shown.
    */
   function beginFreshCallSession() {
-    currentSessionId = newSessionId();
+    if (requestedSession) currentSessionId = requestedSession;
+    else currentSessionId = newSessionId();
     sessionQuery = "?session=" + encodeURIComponent(currentSessionId);
     document.body.dataset.session = currentSessionId;
     currentEpoch = null;
@@ -1583,6 +1597,13 @@
   }
   function handle(e) {
     if (!e || typeof e !== "object") return;
+    if (requestedSession && !inCall && !ws && (e.type === "transcript" || e.type === "safety" || e.type === "call_started")) {
+      sessionSeen = true;
+      if (e.callSid) {
+        whyOwner = e.callSid;
+        whyCleared = false;
+      }
+    }
     if (e.type === "reset") {
       if (typeof e.epoch === "number" && currentEpoch !== null && e.epoch <= currentEpoch) return;
       if (typeof e.epoch === "number") currentEpoch = e.epoch;
@@ -1606,13 +1627,13 @@
 
     switch (e.type) {
       case "call_started":
-        if (e.callSid && e.callSid !== callSid && !String(e.callSid).startsWith("SIM-")
-            && !(e.at && Date.parse(e.at) < pageOpenedAt) && whyOwner !== e.callSid) {
+        if (e.callSid && e.callSid !== callSid && (!String(e.callSid).startsWith("SIM-") || (requestedSession && !inCall))
+            && ((requestedSession && !inCall) || !(e.at && Date.parse(e.at) < pageOpenedAt)) && whyOwner !== e.callSid) {
           clearSafetyWhy(e.callSid);
           clearEmergencyBanner();
         }
-        // Events replayed from before this page opened belong to an earlier session.
-        if (!(e.at && Date.parse(e.at) < pageOpenedAt)) sessionSeen = true;
+        // An explicitly selected session replays its existing conversation, including calls already in progress.
+        if (requestedSession || !(e.at && Date.parse(e.at) < pageOpenedAt)) sessionSeen = true;
         if (e.callSid && e.callSid === callSid && callStartedShown === callSid) break; // already rendered locally on socket open
         if (e.callSid && e.callSid === callSid) callStartedShown = callSid;
         addSys("📞 Call started (" + e.channel + ") from " + e.caller + (e.knownResident ? " · recognised as " + e.knownResident.name + ", " + e.knownResident.flat : ""));
@@ -1761,9 +1782,9 @@
   let whySeq = null;
   let whyOwner = null;
   let whyCleared = true;
-  const WHY_ICON = { gas: "🧯", fire: "🔥", electrical_hazard: "⚡", lift_entrapment: "🛗", medical: "🩺", flooding: "🌊" };
+  const WHY_ICON = { crisis: "💙", structural: "🏚️", intrusion: "🚨", wildlife: "🐍", vulnerable_lockout: "🔐", gas: "🧯", fire: "🔥", electrical_hazard: "⚡", lift_entrapment: "🛗", medical: "🩺", flooding: "🌊" };
   function whyVerdict(outcome) {
-    return outcome === "escalated" ? "🚨 Life-safety escalated"
+    return outcome === "escalated" ? "🚨 EMERGENCY_LOCKED"
       : outcome === "suppressed" ? "✓ False alarm suppressed" : "✓ Clear";
   }
   function whyClause(c, compact = false) {
@@ -2305,12 +2326,33 @@
 
     let whyTrace = s.safetyTrace || null;
     let whyHist = Array.isArray(s.safetyHistory) ? s.safetyHistory : [];
+    if (requestedSession && !inCall && !ws && !resetting) {
+      if (tickets.length || s.safetyTrace || (s.escalations || []).length) sessionSeen = true;
+      if (s.safetyCallSid) whyOwner = s.safetyCallSid;
+      if (whyTrace || s.safetyCallSid) whyCleared = false;
+    }
     if (whyOwner) {
       if (whyTrace && whyTrace.callSid !== whyOwner) whyTrace = null;
       whyHist = whyHist.filter((h) => h && h.callSid === whyOwner);
     } else if (whyCleared) {
       whyTrace = null;
       whyHist = [];
+    }
+    // v19: the visible guardrail must agree with the active emergency tickets.
+    const lockedTickets = tickets.filter((t) => isActiveTicket(t)
+      && (t.priority === "emergency" || Boolean(t.emergencyType) || (Array.isArray(t.safetyFlags) && t.safetyFlags.length > 0))
+      && (!t.callSid || t.callSid === (whyOwner || s.safetyCallSid || t.callSid)));
+    if (lockedTickets.length && (whyTrace || !whyCleared)) {
+      const flags = [...new Set(lockedTickets.flatMap((t) => (t.safetyFlags && t.safetyFlags.length) ? t.safetyFlags : t.emergencyType ? [t.emergencyType] : []))];
+      const base = whyTrace || { utterance: "", clauses: [], activeHazards: [], negatedHazards: [], summary: "" };
+      whyTrace = {
+        ...base,
+        outcome: "escalated",
+        decision: "EMERGENCY_LOCKED",
+        activeHazards: [...new Set([...(base.activeHazards || []), ...flags])],
+        summary: base.outcome === "escalated" ? base.summary
+          : "EMERGENCY_LOCKED · active emergency " + lockedTickets.map((t) => t.id).join(", ") + " remains open · priority unchanged",
+      };
     }
     renderSafetyWhy(whyTrace, whyHist);
 
@@ -2478,6 +2520,9 @@
     const transcriptEl = document.getElementById("transcript");
     if (transcriptEl) {
       new MutationObserver((muts) => {
+        if (muts.some((m) => m.addedNodes.length && [...m.addedNodes].some((n) => n.nodeType === 1 && (n.classList.contains("msg") || n.classList.contains("sys"))))) {
+          scrollTranscriptToBottom();
+        }
         for (const m of muts) {
           for (const n of m.addedNodes) {
             if (n.nodeType === 1 && (n.classList.contains("msg") || n.classList.contains("sys")) && !seenMessages.has(n)) {
@@ -2487,6 +2532,25 @@
           }
         }
       }).observe(transcriptEl, { childList: true });
+
+      // Streaming text and ACK/banner layout changes can resize the transcript after a bubble is added.
+      // Follow those changes only when the reader was already at the bottom.
+      let followLatest = true;
+      transcriptEl.addEventListener("scroll", () => {
+        followLatest = transcriptEl.scrollHeight - transcriptEl.scrollTop - transcriptEl.clientHeight <= 24;
+      }, { passive: true });
+      transcriptEl.addEventListener("animationend", () => {
+        if (followLatest) scrollTranscriptToBottom();
+      });
+      new MutationObserver((muts) => {
+        if (muts.some((m) => [...m.addedNodes].some((n) => n.nodeType === 1 && (n.classList.contains("msg") || n.classList.contains("sys"))))) followLatest = true;
+      }).observe(transcriptEl, { childList: true });
+      if (typeof ResizeObserver !== "undefined") {
+        const follower = new ResizeObserver(() => {
+          if (followLatest) scrollTranscriptToBottom();
+        });
+        follower.observe(transcriptEl);
+      }
     }
   })();
 

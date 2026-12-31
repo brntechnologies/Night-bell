@@ -195,8 +195,8 @@ test("v10 9+ #10: /api/safety/analyze Judge Mode endpoint inspects adversarial u
 test("v10 UI static checks: honest mic-off text, sticky ACK bar, Judge Lab, v=10 assets", () => {
   const html = fs.readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
   const js = fs.readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
-  assert.match(html, /styles\.css\?v=16/);
-  assert.match(html, /app\.js\?v=16/);
+  assert.match(html, /styles\.css\?v=19/);
+  assert.match(html, /app\.js\?v=19/);
   assert.match(html, /id="stickyAckBar"/);
   assert.match(html, /id="judgeLab"/);
   assert.match(html, /id="labToggle"/);

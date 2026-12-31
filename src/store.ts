@@ -78,6 +78,8 @@ export interface SafetyTrace extends SafetyAnalysis {
   at: string;
   seq: number;
   callSid?: string;
+  /** Original decision for this utterance alone, restored if every emergency is subsequently closed. */
+  turnAnalysis?: Pick<SafetyAnalysis, "outcome" | "summary" | "activeHazards">;
 }
 
 export interface Escalation {
@@ -142,6 +144,7 @@ export class Store {
     this.escalations = [];
     this.safetyTrace = null;
     this.safetyHistory = [];
+    this.pendingSafetyHazards = [];
     this.safetyCallSid = null;
     this.ticketSeq = 1000;
     this.safetySeq = 0;
@@ -191,19 +194,69 @@ export class Store {
     this.safetyCallSid = callSid;
     this.safetyTrace = null;
     this.safetyHistory = [];
+    this.pendingSafetyHazards = [];
+  }
+
+  /** v19: emergencies reported before the caller supplied a flat number. */
+  pendingSafetyHazards: string[] = [];
+
+  activeEmergencyTickets(callSid: string | null = this.safetyCallSid): Ticket[] {
+    return this.tickets.filter((t) => isActiveTicket(t)
+      && (t.priority === "emergency" || Boolean(t.emergencyType) || (t.safetyFlags?.length ?? 0) > 0)
+      && (!callSid || !t.callSid || t.callSid === callSid));
+  }
+
+  pinSafetyTrace(): void {
+    let trace = this.safetyTrace;
+    const emergencies = this.activeEmergencyTickets();
+    const locked = emergencies.length > 0 || this.pendingSafetyHazards.length > 0;
+    if (!trace) {
+      if (!locked) return;
+      trace = { utterance: "", clauses: [], outcome: "clear", summary: "", activeHazards: [], negatedHazards: [],
+        at: now(), seq: ++this.safetySeq, ...(this.safetyCallSid ? { callSid: this.safetyCallSid } : {}) };
+      this.safetyTrace = trace;
+      this.safetyHistory.push(trace);
+      if (this.safetyHistory.length > 8) this.safetyHistory.shift();
+    }
+    if (locked) {
+      const flags = [...new Set([
+        ...emergencies.flatMap((t) => t.safetyFlags.length ? t.safetyFlags : t.emergencyType ? [t.emergencyType] : []),
+        ...this.pendingSafetyHazards,
+      ])];
+      if (trace.outcome !== "escalated") {
+        trace.turnAnalysis ??= { outcome: trace.outcome, summary: trace.summary, activeHazards: [...trace.activeHazards] };
+        trace.outcome = "escalated";
+        const ids = emergencies.map((t) => t.id).join(", ");
+        trace.summary = "EMERGENCY_LOCKED · " + (ids ? "active emergency " + ids + " remains open" : "active emergency remains under supervision")
+          + " · priority unchanged";
+      }
+      trace.activeHazards = [...new Set([...trace.activeHazards, ...flags])];
+      trace.decision = "EMERGENCY_LOCKED";
+    } else {
+      if (trace.turnAnalysis) {
+        trace.outcome = trace.turnAnalysis.outcome;
+        trace.summary = trace.turnAnalysis.summary;
+        trace.activeHazards = trace.turnAnalysis.activeHazards;
+        delete trace.turnAnalysis;
+      }
+      trace.decision = trace.outcome === "escalated" ? "EMERGENCY_LOCKED" : trace.outcome === "suppressed" ? "SUPPRESSED" : "CLEAR";
+    }
   }
 
   recordSafetyTrace(analysis: SafetyAnalysis): SafetyTrace {
     const trace: SafetyTrace = { ...analysis, at: now(), seq: ++this.safetySeq,
       ...(this.safetyCallSid ? { callSid: this.safetyCallSid } : {}) };
     this.safetyTrace = trace;
+    this.pinSafetyTrace();
     this.safetyHistory.push(trace);
     if (this.safetyHistory.length > 8) this.safetyHistory.shift();
     return trace;
   }
 
   snapshot() {
+    this.pinSafetyTrace();
     return {
+      guardrailDecision: this.safetyTrace?.decision ?? "CLEAR",
       community: "Lakeview Residency",
       safetyCallSid: this.safetyCallSid,
       safetyTrace: this.safetyTrace,

@@ -62,8 +62,15 @@ test("malformed handoff data does not crash the callback", async () => {
 });
 
 test("outbound trigger refuses safely when Twilio credentials are absent", async () => {
-  const r = await fetch(srv.url + "/voice/outbound", { method: "POST", body: JSON.stringify({ to: "+919800000001" }) });
-  assert.equal(r.status, 503);
+  const previous = process.env.NIGHTBELL_ADMIN_TOKEN;
+  process.env.NIGHTBELL_ADMIN_TOKEN = "test-admin-token";
+  try {
+    const r = await fetch(srv.url + "/voice/outbound", { method: "POST", headers: { authorization: "Bearer test-admin-token" }, body: JSON.stringify({ to: "+919800000001" }) });
+    assert.equal(r.status, 503);
+  } finally {
+    if (previous === undefined) delete process.env.NIGHTBELL_ADMIN_TOKEN;
+    else process.env.NIGHTBELL_ADMIN_TOKEN = previous;
+  }
 });
 
 test("dashboard, state and reset endpoints", async () => {

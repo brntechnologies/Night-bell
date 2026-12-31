@@ -20,3 +20,20 @@ export function validateSignature(authToken: string, signature: string | undefin
 export function validateWsSignature(authToken: string, signature: string | undefined, wssUrl: string): boolean {
   return validateSignature(authToken, signature, wssUrl, {});
 }
+
+/** v19: outbound calls fail closed unless an admin token is configured and the request presents it. */
+export function isOutboundAdminAuthorized(headers: { authorization?: string | string[]; "x-admin-token"?: string | string[] }, env: NodeJS.ProcessEnv = process.env): boolean {
+  const expected = env.NIGHTBELL_ADMIN_TOKEN;
+  if (!expected || !expected.trim()) return false;
+  const matches = (candidate: unknown): boolean => {
+    if (typeof candidate !== "string" || !candidate) return false;
+    const a = crypto.createHash("sha256").update(candidate).digest();
+    const b = crypto.createHash("sha256").update(expected).digest();
+    return crypto.timingSafeEqual(a, b);
+  };
+  const auth = headers.authorization;
+  const bearer = typeof auth === "string" ? auth.match(/^Bearer\s+(.+)$/i)?.[1] : undefined;
+  const bearerOk = matches(bearer);
+  const headerOk = matches(headers["x-admin-token"]);
+  return bearerOk || headerOk;
+}

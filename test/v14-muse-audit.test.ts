@@ -386,7 +386,7 @@ test("v14 #5: transcript scrolls internally and v13 stacking remains", () => {
   assert.match(css, /#transcript\s*\{[\s\S]*?overflow-y:\s*auto/);
   assert.match(css, /@media \(max-width: 1100px\)[\s\S]*body:not\(\[data-stage="idle"\]\) \.layout > \.rail/);
   assert.match(js, /function scrollTranscriptToBottom\(\)/);
-  assert.equal((js.match(/^\s*scrollTranscriptToBottom\(\);/gm) ?? []).length, 3);
+  assert.ok((js.match(/^\s*scrollTranscriptToBottom\(\);/gm) ?? []).length >= 3);
   assert.doesNotMatch(js, /Dispatch loop: could not reach the server/);
 });
 

@@ -24,7 +24,7 @@ import { AgentSession } from "./agent.ts";
 import { loadKnowledge } from "./knowledge.ts";
 import { selectProviders, type LLMProvider } from "./llm.ts";
 import { completeTwiml, relayTwiml } from "./twiml.ts";
-import { validateSignature, validateWsSignature } from "./security.ts";
+import { isOutboundAdminAuthorized, validateSignature, validateWsSignature } from "./security.ts";
 import { store, defaultStore as defaultStoreRef, isActiveTicket } from "./store.ts";
 import { cleanSessionId, getOps, runInSession, type OpsSession } from "./sessions.ts";
 import { synthesize, ttsInfo, TtsError, type TtsDeps } from "./tts.ts";
@@ -125,6 +125,10 @@ export function createServer(opts: ServerOptions = {}) {
       }
 
       if (p === "/voice/outbound" && req.method === "POST") {
+        if (!isOutboundAdminAuthorized(req.headers)) {
+          res.setHeader("WWW-Authenticate", "Bearer");
+          return json(res, 401, { ok: false, error: "Unauthorized: outbound calling requires a valid admin token." });
+        }
         const sid = process.env.TWILIO_ACCOUNT_SID;
         const token = process.env.TWILIO_AUTH_TOKEN;
         const fromNumber = process.env.TWILIO_PHONE_NUMBER;
@@ -183,7 +187,8 @@ export function createServer(opts: ServerOptions = {}) {
           const reply = await agent.respond(text);
           return {
             ok: true, reply: reply.text, engine: reply.engine, ended: Boolean(reply.endCall || agent.ended), handoff: Boolean(reply.handoff),
-            totalMs: reply.totalMs, tickets: store.tickets, activeTicketCount: store.tickets.filter((t) => isActiveTicket(t)).length,
+            totalMs: reply.totalMs, decision: store.snapshot().guardrailDecision, safetyTrace: store.safetyTrace,
+            tickets: store.tickets, activeTicketCount: store.tickets.filter((t) => isActiveTicket(t)).length,
           };
         }));
         return json(res, 200, result);
@@ -214,7 +219,30 @@ export function createServer(opts: ServerOptions = {}) {
           analysis.summary = "Escalated electrical · water reported near active electrical emergency " + activeElectrical.id + " · kept EMERGENCY_LOCKED";
           for (const c of analysis.clauses) if (c.status !== "negated") { c.status = "hazard"; c.hazardType = "electrical_hazard"; c.reason = "water reported while an electrical emergency is active"; }
         }
-        return json(res, 200, { ok: true, decision, analysis, hits, routingText: routed, trade: sessionContext ? "electrical" : trade, priority: sessionContext ? "emergency" : priority, ms, ...(sessionContext ? { sessionContext } : {}) });
+        // v19: every analysis made while this session has an active emergency reports the same locked guardrail.
+        const activeEmergencies = store.activeEmergencyTickets();
+        const activeEmergency = activeEmergencies[0];
+        const sessionLocked = Boolean(activeEmergency || store.pendingSafetyHazards.length);
+        if (sessionLocked) {
+          decision = "EMERGENCY_LOCKED";
+          if (!hits.length) {
+            const flags = [...new Set([
+              ...activeEmergencies.flatMap((t) => t.safetyFlags.length ? t.safetyFlags : t.emergencyType ? [t.emergencyType] : []),
+              ...store.pendingSafetyHazards,
+            ])];
+            analysis.outcome = "escalated";
+            analysis.activeHazards = [...new Set([...analysis.activeHazards, ...flags])];
+            if (!sessionContext) {
+              analysis.summary = "EMERGENCY_LOCKED · " + (activeEmergency ? "active emergency " + activeEmergencies.map((t) => t.id).join(", ") + " remains open" : "active emergency remains under supervision") + " · priority unchanged";
+            }
+          }
+        }
+        analysis.decision = decision as "EMERGENCY_LOCKED" | "SUPPRESSED" | "CLEAR";
+        const retained = !hits.length && sessionLocked;
+        return json(res, 200, { ok: true, decision, analysis, hits, routingText: routed,
+          trade: sessionContext ? "electrical" : retained && activeEmergency ? activeEmergency.trade : trade,
+          priority: retained ? "emergency" : priority, ms,
+          ...(sessionContext ? { sessionContext } : retained ? { sessionContext: analysis.summary } : {}) });
       }
 
       if (p === "/api/state" && req.method === "GET") {
@@ -234,7 +262,7 @@ export function createServer(opts: ServerOptions = {}) {
         store.reset();
         bus.clear();
         bus.emit({ type: "reset" });
-        return json(res, 200, { ok: true, epoch: bus.epoch, session: ops.id });
+        return json(res, 200, { ok: true, epoch: bus.epoch, session: ops.id, tickets: [], activeTicketCount: 0, safetyTrace: null, guardrailDecision: "CLEAR" });
       }
 
       if (p === "/api/tts/voices" && req.method === "GET") {

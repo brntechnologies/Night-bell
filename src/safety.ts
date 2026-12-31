@@ -11,6 +11,13 @@ export interface SafetyHit {
 
 const RULES: { flag: string; label: string; re: RegExp; advice: string; notify: string[] }[] = [
   {
+    flag: "crisis",
+    label: "Personal crisis",
+    re: /\b(?:(?:want(?:ing)?\s+to|going\s+to|might|will|could|may)\s+)?(?:hurt(?:ing)?\s+myself|harm(?:ing)?\s+myself|kill(?:ing)?\s+myself|suicid\w*|end(?:ing)?\s+my\s+(?:own\s+)?life|take\s+my\s+(?:own\s+)?life|self[\s-]*harm\w*|cut(?:ting)?\s+myself)|\b(?:don't|do\s+not)\s+want\s+to\s+live\b|\b(?:mar\s*jana\s+chaht\w*|marna\s+chaht\w*|khudkushi|khud\s+ko\s+(?:maar|nuksan|hurt)\w*|apni\s+jaan\s+le\w*)\b|आत्महत्या|खुदकुशी|ख़ुदकुशी|मरना\s*चाहत|खुद\s*को\s*(?:नुकसान|मार)/iu,
+    advice: "I'm really sorry you're going through this, and I'm glad you told me. You don't have to face this alone. Please call Tele-MANAS now at 14416 or 1-800-891-4416, or Kiran at 1800-599-0019. These are free, and a trained person will listen. If you might act on these thoughts or are in immediate danger, call 112 right away. If you can, reach out to someone you trust and stay with them. I'm here with you.",
+    notify: ["Night supervisor", "Security desk"],
+  },
+  {
     flag: "gas",
     label: "Possible gas leak",
     re: /\b(gas|lpg|cylinder\s*leak\w*|gas\s*(?:ki\s*)?(?:badb[uo]\w*|gandh\w*)|(?:badb[uo]\w*|gandh\w*)\s*(?:of\s*)?gas|gas\s*(?:aa|nikal)\s*rah[ia]\w*|gas\s*leak\w*|smell\w*\s+(?:of|like)\s+gas|gas\s+smell\w*)\b|(?<!\b(?:kachre|kachra|garbage|drain|naali|sewage|jalne|jal|burning|burnt|burned)\s)(?<!\b(?:kachre|kachra|garbage|drain|naali|sewage|jalne|jal|burning|burnt)\s(?:ki|ka|ke)\s)\b(?:badb[uo]\w*|gandh\w*)\b(?!\s+(?:of\s+)?(?:garbage|kachra|kachre|drain|naali|sewage))/i,
@@ -45,6 +52,34 @@ const RULES: { flag: string; label: string; re: RegExp; advice: string; notify: 
     re: /\b(chest\s*pain|unconscious|not\s*breathing|(?:isn'?t|is\s+not|ain'?t|wasn'?t|stopped)\s+breathing|no\s+breath(?:ing)?|heart\s*attack|collapsed|severe\s+bleeding|heavy\s+bleeding|bleeding\s+(?:heavily|badly|a\s+lot)|medical\s+emergency|behosh|behos\w*|saans\s+nahi[n]?\s+(?:aa|le)\s*rah\w*|saans\s+nahi[n]?\s+aa\s+rahi)\b|बेहोश|साँस\s*नहीं|सांस\s*नहीं/i,
     advice: "Please call 108 for an ambulance or 112 for the national emergency right now. I'm alerting the security desk to guide the ambulance to your flat.",
     notify: ["Night supervisor", "Security desk"],
+  },
+  {
+    flag: "vulnerable_lockout",
+    label: "Emergency lockout with a vulnerable person or hazard inside",
+    re: /(?!)/,
+    advice: "Please stay calm and stay by the door. Keep talking to the child or anyone inside through the door, and tell them to stay away from the stove, gas and switches. Please confirm your flat number. Security and the night supervisor have been alerted immediately for an emergency locksmith response.",
+    notify: ["Night supervisor", "Security desk", "Emergency locksmith"],
+  },
+  {
+    flag: "structural",
+    label: "Structural collapse hazard",
+    re: /\b(?:(?:ceilings?|walls?|roofs?|balcon(?:y|ies)|slabs?|beams?|pillars?|false\s+ceiling)\b[^.!?;,]{0,30}\b(?:collaps\w*|caving\s+in|caved\s+in|falling\s+(?:down|apart)|crumbling|giving\s+way|crack(?:ing)?\s+apart)|(?:collaps\w*|crumbling)\s+(?:ceilings?|walls?|roofs?|balcon(?:y|ies))|plaster\b[^.!?;,]{0,25}\b(?:fall\w*|fell|collaps\w*|coming\s+down|dropping)|falling\s+plaster|(?:chhat|chat|chhath|deewar|diwar|palk?a|palastar|plaster)\s+(?:\w+\s+){0,2}(?:gir\w*|dhah\w*|toot\w*|tut\w*))\b|छत\s*(?:गिर|ढह)|दीवार\s*(?:गिर|ढह)|प्लास्टर\s*गिर/iu,
+    advice: "Please evacuate immediately and get everyone away from the ceiling and walls. Don't go back inside. I'm alerting the night supervisor and security, and please call 112 now if anyone is injured or still inside.",
+    notify: ["Night supervisor", "Security desk", "112 emergency services"],
+  },
+  {
+    flag: "intrusion",
+    label: "Break-in or intruder",
+    re: /\b(?:break[\s-]*ins?|breaking\s+in(?:to)?|broke\s+into|broken\s+into|intruders?|burglar\w*|chor(?:on|o)?|chori\s+ho\s+rah\w*|robbery|robbers?)\b|चोर|डकैत/iu,
+    advice: "Please call 112 now. Don't confront the intruder. If you can, lock yourself in a safe room or move away quietly and stay there until help arrives. I'm alerting the security desk and the night supervisor.",
+    notify: ["Security desk", "Night supervisor", "112 emergency services"],
+  },
+  {
+    flag: "wildlife",
+    label: "Snake or dangerous wildlife",
+    re: /\b(?:snakes?|saa?mp|saa?np|sarp|cobras?|vipers?)\b(?![\s-]*(?:plant|cucumber))|साँप|सांप|साॉप/iu,
+    advice: "Please stay clear of the snake and keep children and pets away. Don't try to catch or touch it. Move away slowly and close the door if it's safe to do so. I'm alerting the security desk and the night supervisor. If anyone is bitten, call 108 or 112 immediately.",
+    notify: ["Security desk", "Night supervisor"],
   },
   {
     flag: "flooding",
@@ -280,7 +315,110 @@ export function hasWetContext(text: string): boolean {
   return WET_CONTEXT_RE.test(routed);
 }
 
-export function detectSafety(text: string): SafetyHit[] {
+
+// v19: a lockout or trapped/jammed door involving a vulnerable person or an active hazard inside.
+const LOCKOUT_RE = /\b(?:lock(?:ed|ing)?[\s-]*(?:myself|ourselves|himself|herself|themselves|us|me)?[\s-]*(?:out|inside|in)|lock[\s-]*outs?|keys?\b[^.!?;,]{0,30}\b(?:inside|andar)|(?:left|forgot|forgotten)\b[^.!?;,]{0,20}\bkeys?|lost\s+(?:my\s+)?keys?|(?:door|doors|lock|door\s*lock)\b[^.!?;,]{0,20}\b(?:jammed|stuck|sealed|won'?t\s+open|will\s+not\s+open|cannot\s+open|can'?t\s+open|doesn'?t\s+open|not\s+opening)|jammed\s+(?:door|lock)|(?:can'?t|cannot|couldn'?t|unable\s+to)\s+(?:get\s+in(?:side)?|enter|open\s+(?:the\s+)?(?:main\s+)?door)|stuck\s+outside|(?:stuck|trapped|shut)\s+(?:inside|in\s+(?:the\s+)?(?:flat|house|room|bathroom|bedroom))|(?:door|flat)\s+(?:is\s+|got\s+|has\s+been\s+)?locked|(?:darwaz[ae]|darwaaz[ae]|gate|door)\s+(?:\w+\s+){0,2}(?:band|bandh|lock|jam)\w*|(?:bahar|baahar)\s+(?:\w+\s+){0,2}(?:lock|band|bandh|reh\w*|fan?s\w*)\w*|(?:andar|bahir|bahar|baahar)\s+(?:\w+\s+){0,2}(?:lock\w*|band\w*|pha?n?s\w*|atak\w*)|(?:lock|band)\s+(?:ho|hai)\s+(?:gaya|gayi|gai|gya)|(?:chab?h?i|chaabi|chavi|chabiyan)\b[^.!?;,]{0,20}\bandar|(?:lockout|locked))\b|लॉक|ताला|दरवाज़?ा\s*(?:बंद|जाम)|दरवाजे?\s*बंद|चाबी\s*अंदर|अंदर\s*(?:बंद|फंस|फँस)|बाहर\s*(?:बंद|रह)/iu;
+
+export const isLockoutContext = (text: string): boolean => {
+  const t = normalizeLockoutText(text);
+  return lockoutClauses(t).some(c => {
+    const m = c.match(LOCKOUT_RE);
+    if (!m) return false;
+    if (/\b(?:not|never)\s+(?:actually\s+)?locked\b|\block(?:ed|out)?\s+nahi\b/i.test(c)) return false;
+    return true;
+  });
+};
+
+const VULNERABLE_PERSON_RE = /\b(?:child(?:ren)?|bab(?:y|ies)|toddlers?|infants?|newborns?|kids?|bacch?[aeiou]\w*|bachch?[aeiou]\w*|bacch\w*|bachh\w*|bach\w*|elderly|seniors?|grand(?:mother|father|parents?|ma|pa|ma)|nani|naani|dadi|daadi|nana|dada|buzur?g|budhe|patient|disabled|differently[\s-]abled|bedridden|wheelchair|pregnant|alone\s+inside|inside\s+alone|(?:stove|gas|burner|oven|heater|chulha|chul\w*)\s+(?:(?:is|was|has\s+been|still|left|on)\s+)*(?:on|running|burning|lit|chalu|chaalu)|(?:left|leaving)\s+(?:the\s+)?(?:stove|gas|burner|oven|heater)\s+(?:on|burning|running)|(?:andar\s+)?ake?l[aeiy]\s+(?:andar|hai)|(?:andar)\s+(?:\w+\s+)?ake?l[aeiy])\b|बच्च[ा-ौंेैो्\u0900-\u097F]*|बच्चा|शिशु|नवजात|बुज़ुर्ग|बुजुर्ग|बुढ़[ेी]|दादी|नानी|दादा|नाना|मरीज़|मरीज|विकलांग|अकेला|अकेली|अंदर\s*अकेल|(?:गैस|चूल्हा|बर्नर)\s*चालू/iu;
+
+function normalizeLockoutText(text: string): string {
+  return String(text ?? "").replace(/[’‘]/g, "'").replace(/\s+/g, " ").trim();
+}
+function lockoutClauses(text: string): string[] {
+  return text.split(/[.!?;,।\n]+|\s+(?:but|however|lekin|magar|and|aur)\s+/iu).map(s => s.trim()).filter(Boolean);
+}
+
+const ABSENT_LOCKOUT_RISK = [
+  /\b(?:no|nobody|no\s*one|not|without|zero|neither)\s+(?:(?:any|a|an|my|our|the|small|young|little)\s+)*(?:child(?:ren)?|bab(?:y|ies)|toddlers?|infants?|kids?|elderly(?:\s+(?:person|people))?|seniors?|grand(?:mother|father)|patients?|disabled|bacch?[aeiou]|bachh\w*)(?:\s+(?:is|are|was|were))?(?:\s+(?:inside|home|there|left))?(?:\s+alone)?/giu,
+  /\b(?:child(?:ren)?|bab(?:y|ies)|toddlers?|infants?|kids?|elderly|seniors?|grand(?:mother|father)|patients?)\s+(?:(?:is|are)\s+)?(?:not\s+(?:inside|home|there|alone)|outside|with\s+me)\b/giu,
+  /\b(?:my|our|the|a)?\s*(?:child(?:ren)?|bab(?:y|ies)|toddlers?|infants?|kids?)\s+(?:is|are)\s+(?:standing\s+)?(?:here\s+)?with\s+(?:me|us)\b/giu,
+  /\b(?:bacch\w*|bachh\w*|bachch\w*)\s+(?:andar\s+)?(?:nahi|nahin)(?:\s+hai)?\b/giu,
+  /(?:कोई\s*)?बच्च[ा-ौंेैो्\u0900-\u097F]*\s*(?:अंदर\s*)?नहीं(?:\s*है)?/gu,
+  /\b(?:stove|gas|burner|oven|heater|chulha)\s+(?:is\s+|was\s+)?(?:off|not\s+on|band)\b/giu,
+  /\b(?:with|and)\s+my\s+(?:child(?:ren)?|kids?|baby)\s+outside\b/giu,
+  /\bchild[\s-]?lock\b/giu,
+];
+
+export function hasVulnerableInside(text: string): boolean {
+  let t = normalizeLockoutText(text);
+  for (const re of ABSENT_LOCKOUT_RISK) t = t.replace(re, " ");
+  if (/\bfalse\s+alarm\b/i.test(t)) return false;
+  for (const c of lockoutClauses(t)) {
+    const m = c.match(VULNERABLE_PERSON_RE);
+    if (!m || m.index === undefined) continue;
+    const before = c.slice(0, m.index);
+    const after = c.slice(m.index + m[0].length);
+    if (/\b(?:no|not|without|never)\s+(?:\w+\s+){0,1}$/i.test(before)) continue;
+    if (/^\s*(?:(?:is|are|was|were)\s+)?(?:not\s+inside|outside)\b/i.test(after)) continue;
+    if (/^\s*(?:andar\s+)?(?:nahi|nahin)\b/i.test(after)) continue;
+    return true;
+  }
+  return false;
+}
+
+const ROOM_CONFINEMENT = /\b(?:locked|lock|stuck|trapped|shut|confined|pha?n?s\w*|atak\w*|band|bandh)\b[^.!?;,]{0,35}\b(?:inside|in|andar|bathroom|washroom|toilet|bedroom|room|kitchen|balcony|lift)\b|\b(?:inside|in|andar)\b[^.!?;,]{0,25}\b(?:bathroom|washroom|toilet|bedroom|room|kitchen|balcony)\b[^.!?;,]{0,25}\b(?:locked|stuck|trapped|shut|band)\b|\b(?:bathroom|washroom|toilet|bedroom|room|kamre|kamra)\b[^.!?;,]{0,20}\b(?:mein|me|andar)\b[^.!?;,]{0,25}\b(?:lock\w*|band\w*|pha?n?s\w*|atak\w*)|(?:बाथरूम|कमरे|कमरा|टॉयलेट|रसोई)[^.!?;,]{0,20}(?:बंद|लॉक|फंस|फँस|अटक)/iu;
+
+function confinementText(text: string): string {
+  return normalizeLockoutText(text);
+}
+
+export function detectVulnerableLockout(text: string): boolean {
+  const t = normalizeLockoutText(text);
+  if (!t) return false;
+  // A person trapped in a lift is handled by lift_entrapment unless the caller also describes a flat lockout.
+  if (/\b(?:lift|elevator)\b|लिफ्ट|लिफ़्ट/i.test(t) && !/\b(?:locked\s*(?:myself\s*)?(?:out|inside)|keys?\s+(?:are\s+)?inside|bahar\s+lock)\b/i.test(t)) return false;
+  if (!hasVulnerableInside(t)) return false;
+  if (isLockoutContext(t)) return true;
+  return lockoutClauses(t).some((c) => ROOM_CONFINEMENT.test(c)
+    && !/\b(?:not|never)\s+(?:locked|stuck|trapped)\b/i.test(c)
+    && !/\b(?:bedroom|bathroom|room)\b.*\b(?:door)\b.*\b(?:unlocked)\b/i.test(c)
+    // A child merely standing in a room is not confined: require an actual confinement word.
+    && !/\b(?:stuck|trapped)\b.*\b(?:lift|elevator)\b/i.test(c));
+}
+
+/** Product names that contain hazard words without describing a hazard. */
+export function stripBenignHazardNames(input: string): string {
+  const text = String(input ?? "");
+  return text
+    .replace(/\bfire[\s-]*(?:tv|television)(?:[\s-]*stick)?\b|\bfire[\s-]*stick(?:s)?\b/gi, "smart TV")
+    .split(/([.!?;,।\n]+|\s+(?:but|however|and|lekin|aur)\s+)/i)
+    .map((part, i) => {
+      if (i % 2 === 1) return part;
+      // A gas appliance is ordinary equipment unless the caller also reports a leak, smell or hissing.
+      if (/\b(?:leak\w*|smell\w*|odou?r|hiss\w*|badb[uo]\w*|gandh\w*)\b/i.test(part)) return part;
+      return part.replace(/\b(?:gas|lpg)[\s-]+(geyser|geysers|heater|heaters|water[\s-]*heater|water[\s-]*heating\s+system)\b/gi, "$1");
+    }).join("");
+}
+
+export const GAS_SWITCH_ADVICE = "No — do NOT touch or turn on any exhaust fan, light, or electrical switch! A spark could ignite the gas. Open windows if safe and step outside immediately.";
+
+export function isElectricalActivationQuestion(text: string): boolean {
+  const t = String(text ?? "").replace(/[’‘]/g, "'");
+  const device = /\b(?:exhaust(?:\s+fan)?|fans?|pankh[ae]|lights?|lamps?|switch(?:es|board)?|electric\w*|appliances?|sockets?|plugs?|mcb|ac|air\s*condition\w*|chimney|ventilat\w*|hept\w*|heater|geyser|lighter|match(?:es)?|power|batti|bijli)\b|पंखा|पंखे|एग्जॉस्ट|एक्जॉस्ट|लाइट|बत्ती|स्विच|बिजली/iu;
+  if (!device.test(t)) return false;
+  return /\b(?:switch\w*|turn\w*|put|use|using|start\w*|open\w*|run\w*|operat\w*|press\w*|touch\w*|plug\w*|on|off|chala\w*|chalu|chaalu|j[au]la\w*|band)\b|\b(?:should|can|could|may)\s+i\b|चालू|चला|जला|छू|बंद/iu.test(t);
+}
+
+export function detectSafety(originalText: string): SafetyHit[] {
+  let text = stripBenignHazardNames(originalText);
+  const crisisRule = RULES.find((r) => r.flag === "crisis")!;
+  if (crisisRule.re.test(text)) {
+    const explicitDenial = /\b(?:no|not|never|don't|do\s+not)\s+(?:think(?:ing)?\s+(?:about|of)\s+)?(?:suicide|suicidal|self[\s-]*harm)\b|\b(?:don't|do\s+not|wouldn't|won't|never)\s+(?:want\s+to\s+)?(?:hurt|harm|kill)\s+myself\b/i;
+    const clauses = splitSafetySegments(text).map((s) => s.text);
+    const activeCrisis = clauses.some((c) => crisisRule.re.test(c) && !(explicitDenial.test(c) && !/\b(?:but|help|can't stop|thinking about)\b/i.test(c)));
+    if (activeCrisis) return [{ flag: "crisis", label: crisisRule.label, advice: crisisRule.advice, notify: crisisRule.notify }];
+    text = text.replace(new RegExp(crisisRule.re.source, "giu"), " ");
+  }
   if (HELPLINE_QUERY.test(text) && !ACTIVE_FIRE_INCIDENT.test(text)) return [];
   const hits: SafetyHit[] = [];
   const wet = hasWetContext(text);
@@ -292,7 +430,14 @@ export function detectSafety(text: string): SafetyHit[] {
     }
   };
   for (const r of RULES) {
-    if (r.flag === "electrical_hazard") {
+    if (r.flag === "crisis") {
+      continue;
+    } else if (r.flag === "medical") {
+      const personal = text.replace(/\b(?:ceilings?|walls?|roofs?|balcon(?:y|ies)|slabs?|beams?|pillars?|buildings?)\b[^.!?;,]{0,30}\bcollapsed\b/gi, " ");
+      add(r.flag, affirmedWithLists(personal, r.re));
+    } else if (r.flag === "vulnerable_lockout") {
+      add(r.flag, detectVulnerableLockout(text));
+    } else if (r.flag === "electrical_hazard") {
       add(r.flag, detectElectricalHazard(text) && !electricalFullyNegated(text));
     } else {
       add(r.flag, affirmedWithLists(text, r.re));
@@ -308,6 +453,19 @@ export function detectSafety(text: string): SafetyHit[] {
   add("flooding", affirmedWithLists(text, /\b(flood\w*|pipe\s*(has\s*)?burst|burst\s*pipe|pouring|gushing)\b/i) || (/बाढ़|पाइप फट/.test(text)));
   add("flooding", affirmedWithLists(text, /\b(?:paani|pani)\s+bhar\w*|\bpipe\s*pha+t\w*|\b(?:paani|pani)\s+beh\s*rah[aie]\w*/i));
   // flooding was already added by the RULES loop through affirmedWithLists; the Devanagari case is added above.
+  const hissingText = splitSafetySegments(text)
+    .filter((s) => !/\b(?:snakes?|saa?mp|saa?np|cobras?)\b|साँप|सांप/iu.test(s.text))
+    .map((s) => s.text).join(". ");
+  add("gas", affirmedWithLists(hissingText, /\bhiss(?:es|ed|ing)?\b|\bhiss[\s-]*hiss\b|सिज़ल|हिसिंग|फुफकार/iu));
+
+  // Same utterance: gas plus a question about switching electrical equipment keeps the hard gas warning.
+  const gasActive = hits.find((h) => h.flag === "gas");
+  if (gasActive && isElectricalActivationQuestion(text)) {
+    gasActive.advice = GAS_SWITCH_ADVICE;
+    for (let i = hits.length - 1; i >= 0; i--) {
+      if (hits[i].flag === "electrical_hazard" && !/\b(?:sparks?|sparking|short\s*circuit|electric(?:al)?\s*shock|exposed)\b/i.test(text) && !hasWetContext(text)) hits.splice(i, 1);
+    }
+  }
   return hits;
 }
 
@@ -374,8 +532,8 @@ const ROUTING_SAFE = /\b(?:(?:completely|still|perfectly|entirely|quite)\s+dry|(
 /** Return only the parts of an utterance that describe an actual problem, for trade and priority routing. */
 const RETAINED_COMMUNITY_TOPIC = /(?:pool|swimming|gym|clubhouse|rwa|swiggy|zomato|mygate|hospital|pharmacy|parking|amenities|quiet hours|party hall|pets?)|पूल|जिम|अस्पताल/i;
 
-export function routingText(text: string): string {
-  const normalized = text.replace(/[’‘]/g, "'");
+export function routingText(original: string): string {
+  const normalized = stripBenignHazardNames(original).replace(/[’‘]/g, "'");
   const splitter = /([.!?;\u0964\n]+|\s+[-–—]\s+|,|\s+(?:but|however|although|though|whereas|while|yet|lekin|magar|instead|and|or|nor|aur|ya)\s+|\s+(?:लेकिन|मगर|और|या)\s+|\s+(?=(?:just|only|sirf|besides)\b))/gi;
   const pieces = normalized.split(splitter);
   const kept: string[] = [];
@@ -428,9 +586,14 @@ export function routingText(text: string): string {
   return kept.join(". ");
 }
 
-export function detectTrade(text: string): Trade | undefined {
+export function detectTrade(original: string): Trade | undefined {
+  const text = stripBenignHazardNames(original);
   // Preserve the issue's priority: life safety overrides incidental mentions of another trade.
   const safety = detectSafety(text)[0];
+  if (original !== text) {
+    if (/\b(?:geyser|geysers|heater|heaters|water[\s-]*heater)\b/i.test(text)) return "electrical";
+    if (/\bsmart TV\b/i.test(text)) return "general";
+  }
   if (safety) return safetyTrade(safety.flag);
   // Ignore denied hazards and safe fittings before choosing a routine trade.
   const actual = routingText(text);
@@ -494,6 +657,8 @@ export interface SafetyClause {
 
 export interface SafetyAnalysis {
   utterance: string;
+  /** v19: session-level guardrail decision, present on recorded session traces. */
+  decision?: "EMERGENCY_LOCKED" | "SUPPRESSED" | "CLEAR";
   clauses: SafetyClause[];
   outcome: "escalated" | "suppressed" | "clear";
   summary: string;
@@ -512,6 +677,9 @@ const MENTION_RULES: { flag: string; re: RegExp }[] = [
   },
   { flag: "lift_entrapment", re: /\b(lift|elevator|phans\w*|phas\s*gay\w*|atak\s*gay\w*)\b|लिफ्ट|लिफ़्ट/i },
   { flag: "medical", re: /\b(chest\s*pain|unconscious|not\s*breathing|heart\s*attack|collapsed|medical(?:\s*emergency)?)\b|सीने में दर्द|बेहोश/i },
+  ...RULES.filter((r) => ["crisis", "structural", "intrusion", "wildlife"].includes(r.flag)).map((r) => ({ flag: r.flag, re: new RegExp(r.re.source, r.re.flags.replace("g", "")) })),
+  { flag: "gas", re: /\bhiss(?:es|ed|ing)?\b/iu },
+  { flag: "vulnerable_lockout", re: new RegExp(LOCKOUT_RE.source + "|" + VULNERABLE_PERSON_RE.source, "iu") },
   { flag: "flooding", re: /\b(flood\w*|pipe\s*(?:has\s*)?burst|burst\s*pipe|pouring|gushing|pipe\s*pha+t\w*|(?:paani|pani)\s+bhar\w*)\b|बाढ़|पाइप फट/i },
 ];
 
@@ -522,11 +690,12 @@ const HAZARD_LABEL: Record<string, string> = {
   lift_entrapment: "lift_entrapment",
   medical: "medical",
   flooding: "flooding",
+  vulnerable_lockout: "vulnerable_lockout",
 };
 
 /** Clause-by-clause explanation of the life-safety decision for one caller utterance. */
 export function analyzeSafety(utterance: string): SafetyAnalysis {
-  const text = String(utterance ?? "").replace(/[’‘]/g, "'").trim();
+  const text = stripBenignHazardNames(String(utterance ?? "").replace(/[’‘]/g, "'").trim());
   const hits = detectSafety(text);
   const hitFlags = new Set(hits.map((h) => h.flag));
   const segments = splitSafetySegments(text);
@@ -536,7 +705,11 @@ export function analyzeSafety(utterance: string): SafetyAnalysis {
   for (const seg of segments) {
     if (!seg.listAfter) carry = false;
     const s = seg.text;
-    const mentioned = MENTION_RULES.filter((m) => m.re.test(s)).map((m) => m.flag);
+    const mentioned = MENTION_RULES.filter((m) => (m.flag !== "vulnerable_lockout" || hitFlags.has(m.flag)) && m.re.test(s)).map((m) => m.flag);
+    if (mentioned.includes("vulnerable_lockout") && mentioned.length === 1) {
+      clauses.push({ text: s, status: "hazard", hazardType: "vulnerable_lockout", reason: "live vulnerable_lockout hazard" });
+      continue;
+    }
     const cue = NEG_CUE.test(s) || SAFE_PHRASE.test(s) || ROUTING_SAFE.test(s) || /\bfalse\s+alarm\b/i.test(s);
     const fault = ROUTING_FAULT.test(s);
     // A denial of a hazard ("no smoke", "nobody is stuck", "switch is dry"), not a reported fault ("no power").
@@ -635,7 +808,7 @@ export function analyzeSafety(utterance: string): SafetyAnalysis {
     summary = "No life-safety hazard mentioned · Safe to route normally";
   }
   if (negatedHazards.length && hits.length) summary += ` (negated: ${negatedHazards.map(shortName).join(", ")})`;
-  return { utterance: text, clauses, outcome, summary, activeHazards, negatedHazards };
+  return { utterance: String(utterance ?? "").replace(/[’‘]/g, "'").trim(), clauses, outcome, summary, activeHazards, negatedHazards };
 }
 
 // ---------------------------------------------------------------------------

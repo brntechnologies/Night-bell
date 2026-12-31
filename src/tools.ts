@@ -1,6 +1,6 @@
 // Tool layer: the actions NightBell can take on a call. Shared by the LLM agent and the offline rule-based agent.
 import { bus } from "./events.ts";
-import { detectPriority, detectSafety, detectTrade, isCommonAreaLabel, isSameUnderlyingIssue, safetyTrade, safetyByFlag, sanitizeNoteText } from "./safety.ts";
+import { detectPriority, GAS_SWITCH_ADVICE, isElectricalActivationQuestion, detectSafety, detectTrade, isCommonAreaLabel, isSameUnderlyingIssue, safetyTrade, safetyByFlag, sanitizeNoteText } from "./safety.ts";
 import {
   store, normalizeFlat, isoNow,
   type Priority, type Ticket, type Trade,
@@ -217,25 +217,45 @@ function maxPriority(a: Priority, b: Priority): Priority {
   return PRIORITY_RANK[b] > PRIORITY_RANK[a] ? b : a;
 }
 
+export const WET_FLOOR_NOTE = "Caller update: water / wet floor reported near the electrical hazard (wet electrical hazard). Kept emergency.";
+
 function normNoteKey(text: string): string {
   return text
+    .normalize("NFKC")
     .toLowerCase()
-    .replace(/^(?:caller (?:reported again|added)|escalated):\s*/i, "")
+    .replace(/[\p{P}\p{S}\p{Z}\s]+/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/^(?:caller (?:reported again|added)|escalated)\s*:?\s*/i, "")
     .replace(/[^a-z0-9\u0900-\u097f]+/g, " ")
     .trim();
 }
 
+function isWetFloorEscalationNote(t: Ticket, text: string): boolean {
+  const key = normNoteKey(text);
+  if (/(?:^| )wet electrical hazard(?: |$)/.test(key)) return true;
+  const electrical = t.trade === "electrical" || t.emergencyType === "electrical_hazard" || t.safetyFlags.includes("electrical_hazard");
+  if (!electrical || /^(?:linked|mid call escalation|photo id|cancelled)/.test(key)) return false;
+  return /(?:wet floor|water wet floor|water on (?:the )?floor|water near (?:the )?(?:electrical|sparking|switchboard|hazard)|गीले फर्श)/u.test(key)
+    && /(?:water|wet).*(?:electric|electrical|switchboard|spark|hazard|warning)|(?:warning|hazard).*(?:wet|water)/u.test(key);
+}
+
 /** Sanitize and deduplicate a ticket note so suppressed hazards and repeated notes never leak. */
 export function addUniqueNote(t: Ticket, rawText: string): boolean {
-  const cleaned = sanitizeNoteText(clampText(rawText));
+  const canonical = /wet[\s\p{P}]+electrical[\s\p{P}]+hazard/iu.test(String(rawText ?? "")) ||
+    (isWetFloorEscalationNote(t, String(rawText ?? "")) && !/\b(?:no|not|without)\s+(?:any\s+)?(?:water|wet)/i.test(String(rawText ?? "")));
+  const cleaned = canonical ? WET_FLOOR_NOTE : sanitizeNoteText(clampText(rawText));
   if (!cleaned) return false;
   const key = normNoteKey(cleaned);
   if (!key) return false;
+  const wet = isWetFloorEscalationNote(t, cleaned);
   for (const existing of t.notes) {
     const eKey = normNoteKey(existing.text);
     if (!eKey) continue;
     if (eKey === key) return false;
+    if (wet && isWetFloorEscalationNote(t, existing.text)) return false;
     const shorter = Math.min(eKey.length, key.length);
+    if (wet !== isWetFloorEscalationNote(t, existing.text)) continue;
     if (shorter >= 16 && (eKey.includes(key) || key.includes(eKey))) return false;
   }
   t.notes.push({ at: isoNow(), text: cleaned });
@@ -252,6 +272,17 @@ export function runTool(name: string, args: Record<string, unknown>, ctx: ToolCo
   let guard: ToolResult | undefined;
   if (ctx.inactive) {
     guard = { ok: false, data: { error: "call_ended" }, summary: "Ignored action from an ended call" };
+  } else if (name === "create_ticket" && (args.emergency_type === "crisis"
+      || detectSafety(typeof args.issue === "string" ? args.issue : "").some((h) => h.flag === "crisis")
+      || detectSafety(ctx.lastUtterance ?? "").some((h) => h.flag === "crisis"))) {
+    guard = { ok: false, data: { error: "crisis_no_maintenance_ticket", message: safetyByFlag("crisis")!.advice }, summary: "No maintenance ticket created for a personal crisis; crisis support required." };
+  } else if ((name === "create_ticket" || name === "dispatch_technician") && ctx.lastUtterance
+      && isElectricalActivationQuestion(ctx.lastUtterance)
+      && store.activeEmergencyTickets(ctx.callSid).some((t) => t.emergencyType === "gas" || t.safetyFlags.includes("gas"))
+      && args.emergency_type !== "gas"
+      && (args.trade === "electrical" || args.emergency_type === "electrical_hazard"
+        || (name === "create_ticket" && detectTrade(String(args.issue ?? "")) === "electrical"))) {
+    guard = { ok: false, data: { error: "unsafe_during_gas_emergency", message: GAS_SWITCH_ADVICE }, summary: "Blocked electrical work during an active gas emergency." };
   } else if (ctx.enforced && (name === "create_ticket" || name === "dispatch_technician")) {
     if (!validFlat(ctx.flat)) {
       guard = { ok: false, data: { error: "flat_required", message: "Ask the caller to confirm their block and flat number." }, summary: "Not created or dispatched: flat not confirmed" };
@@ -341,7 +372,9 @@ function execute(name: string, args: Record<string, unknown>, ctx: ToolContext):
       let trade: Trade = TRADES.includes(args.trade as Trade) ? (args.trade as Trade) : "general";
       let priority = PRIORITIES.includes(args.priority as Priority) ? (args.priority as Priority) : "routine";
       const explicit = typeof args.emergency_type === "string" ? args.emergency_type : (typeof args.emergency_type === "undefined" ? undefined : "");
-      const emergencyType = explicit !== undefined ? (safetyByFlag(explicit)?.flag) : emergencyOf(rawIssue ?? "");
+      const suppliedEmergency = explicit !== undefined ? (safetyByFlag(explicit)?.flag) : emergencyOf(rawIssue ?? "");
+      const vulnerableLockout = detectSafety(rawIssue ?? "").some((h) => h.flag === "vulnerable_lockout");
+      const emergencyType = vulnerableLockout && (!suppliedEmergency || suppliedEmergency === "flooding") ? "vulnerable_lockout" : suppliedEmergency;
       if (emergencyType) {
         trade = safetyTrade(emergencyType);
         priority = "emergency";
@@ -376,7 +409,7 @@ function execute(name: string, args: Record<string, unknown>, ctx: ToolContext):
         createdAt: isoNow(), updatedAt: isoNow(), callSid: ctx.callSid,
       };
       if (emergencyType) t.emergencyType = emergencyType;
-      if (isLockoutIssue(rawIssue ?? "")) {
+      if (isLockoutIssue(rawIssue ?? "") || emergencyType === "vulnerable_lockout") {
         t.notes.push({ at: isoNow(), text: LOCKOUT_ID_NOTE });
       }
       if (commonArea) t.location = commonArea;
@@ -478,7 +511,7 @@ function execute(name: string, args: Record<string, unknown>, ctx: ToolContext):
     case "escalate_emergency": {
       const reason = clampText(str(args.reason) ?? "Life-safety emergency");
       const requested = store.findTicket(str(args.ticket_id));
-      const reasonHit = detectSafety(reason)[0] ??
+      const reasonHit = (reason === safetyByFlag("vulnerable_lockout")?.label ? safetyByFlag("vulnerable_lockout") : detectSafety(reason)[0]) ??
         (/electric/i.test(reason) ? safetyByFlag("electrical_hazard") :
          /lift/i.test(reason) ? safetyByFlag("lift_entrapment") :
          /medical/i.test(reason) ? safetyByFlag("medical") : undefined);
@@ -509,7 +542,11 @@ function execute(name: string, args: Record<string, unknown>, ctx: ToolContext):
         t.updatedAt = isoNow();
       }
       const existing = t ? store.escalations.find((e) => e.ticketId === t!.id) : store.escalations.find((e) => e.ticketId === "-" && e.flat === flat && e.reason === reason);
-      const notified = ["Night supervisor", "Security desk"];
+      const customFlag = ["vulnerable_lockout", "structural", "intrusion", "wildlife"]
+        .find((f) => t?.safetyFlags.includes(f) || reason === safetyByFlag(f)?.label);
+      const notified = customFlag
+        ? [...safetyByFlag(customFlag)!.notify]
+        : ["Night supervisor", "Security desk"];
       const esc = existing ?? { id: store.nextEscalationId(), ticketId: t?.id ?? "-", flat, reason, notified, at: isoNow() };
       if (ctx.callSid) esc.callSid = ctx.callSid;
       if (!existing) store.escalations.unshift(esc);

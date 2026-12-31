@@ -2515,35 +2515,6 @@ body .emergency-banner:not(.expanded) {
   padding-right: 12px;
 }
 
-/* ============================================================================
-   NightBell v18: taller live transcript so 4-6 bubbles (including the greeting)
-   are visible at once.
-   ============================================================================ */
-@media (max-width: 1100px) {
-  body:not([data-stage="idle"]) .transcript-wrap > #transcript,
-  #transcript {
-    min-height: 280px !important;
-    max-height: min(92vh, 820px) !important;
-    flex: 0 1 auto;
-  }
-  #transcript .msg {
-    padding: 7px 11px 6px;
-  }
-  #transcript {
-    gap: 7px;
-  }
-}
-
-@media (min-width: 1101px) {
-  body:not([data-stage="idle"]) .transcript-wrap > #transcript,
-  #transcript {
-    min-height: 360px !important;
-    height: min(94vh, 900px) !important;
-    max-height: min(94vh, 900px) !important;
-    flex: 0 0 auto !important;
-  }
-}
-
 /* v18: compact transcript rows on narrow screens so 4+ bubbles fit. */
 @media (max-width: 1100px) {
   #transcript .msg {
@@ -2556,4 +2527,180 @@ body .emergency-banner:not(.expanded) {
   #transcript .msg.caller,
   #transcript .msg.agent { max-width: 94%; }
   #transcript .sys { font-size: 11.5px; padding-top: 2px; padding-bottom: 2px; }
+}
+
+/* ============================================================================
+   NightBell v19: strict flex containment. Only #transcript scrolls; every call
+   and acknowledgement control stays in its own row, outside the transcript.
+   ============================================================================ */
+.stage .transcript-wrap {
+  position: relative !important;
+  z-index: 0;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  isolation: isolate;
+}
+.stage .transcript-head {
+  flex: 0 0 auto !important;
+}
+#transcript {
+  box-sizing: border-box;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  overscroll-behavior-y: contain;
+  scroll-behavior: auto !important;
+  overflow-anchor: none;
+}
+.stage #stickyAckBar,
+.stage > .composer,
+.stage > .ended-bar,
+.stage > .live-head,
+.stage .voice-bar,
+.stage .dtmf,
+.stage .hero-actions,
+.stage #hangup,
+.stage #sendBtn,
+.stage #mic,
+.stage #start,
+.stage #startAgain {
+  flex: 0 0 auto !important;
+  position: relative !important;
+  z-index: 3 !important;
+  top: auto;
+  bottom: auto;
+}
+
+@media (min-width: 1101px) {
+  html:has(> body:not([data-stage="idle"])) { height: 100%; overflow: hidden; }
+  body:not([data-stage="idle"]) {
+    height: 100vh !important;
+    height: 100dvh !important;
+    min-height: 0 !important;
+    display: flex !important;
+    flex-direction: column !important;
+    overflow: hidden !important;
+  }
+  body:not([data-stage="idle"]) > .topbar,
+  body:not([data-stage="idle"]) > .judge-lab { flex: 0 0 auto !important; }
+  body:not([data-stage="idle"]) > .judge-lab { max-height: 35vh; overflow-y: auto; }
+  body:not([data-stage="idle"]) > .layout {
+    flex: 1 1 0 !important;
+    height: auto !important;
+    min-height: 0 !important;
+    grid-template-rows: minmax(0, 1fr) !important;
+    align-items: stretch !important;
+    overflow: hidden !important;
+  }
+  body:not([data-stage="idle"]) .layout > .stage {
+    display: flex !important;
+    flex-direction: column !important;
+    height: 100% !important;
+    min-height: 0 !important;
+    max-height: 100% !important;
+    overflow: hidden !important;
+  }
+  body:not([data-stage="idle"]) .stage > .emergency-banner,
+  body:not([data-stage="idle"]) .stage > .live-head,
+  body:not([data-stage="idle"]) .stage > .why-mini,
+  body:not([data-stage="idle"]) .stage .transcript-head {
+    flex: 0 0 auto !important;
+  }
+  body:not([data-stage="idle"]) .stage .emergency-banner.expanded {
+    max-height: 22vh;
+    overflow-y: auto;
+  }
+  body:not([data-stage="idle"]) .stage > .transcript-wrap {
+    display: flex !important;
+    flex-direction: column !important;
+    flex: 1 1 0 !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: hidden !important;
+  }
+  body:not([data-stage="idle"]) .stage .transcript-wrap > #transcript,
+  body .stage #transcript {
+    flex: 1 1 0 !important;
+    height: auto !important;
+    min-height: 180px !important;
+    max-height: none !important;
+    overflow-y: auto !important;
+  }
+  body:not([data-stage="idle"]) .layout > .rail {
+    min-height: 0;
+    max-height: 100%;
+    overflow-y: auto;
+  }
+}
+
+@media (max-width: 1100px) {
+  html, body, body[data-stage] {
+    height: auto !important;
+    min-height: 100vh;
+    display: block !important;
+    overflow: visible !important;
+  }
+  body[data-stage] > .layout {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    grid-template-rows: none !important;
+  }
+  body[data-stage] > .layout > .stage,
+  body[data-stage] > .layout > .rail {
+    position: relative !important;
+    flex: 0 0 auto !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    width: 100%;
+    box-sizing: border-box;
+    transform: none !important;
+  }
+  body[data-stage] > .layout > .stage {
+    display: flex !important;
+    flex-direction: column !important;
+    order: 1;
+    overflow: hidden !important;
+  }
+  body[data-stage] > .layout > .rail { order: 2; }
+  body[data-stage] .stage > .live-head,
+  body[data-stage] .stage > .emergency-banner,
+  body[data-stage] .stage > .why-mini { flex: 0 0 auto !important; }
+  body:not([data-stage="idle"]) .stage > .transcript-wrap {
+    display: flex !important;
+    flex-direction: column !important;
+    flex: 0 0 auto !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: hidden !important;
+  }
+  body[data-stage] .stage .transcript-wrap > #transcript,
+  body #transcript {
+    flex: 0 1 auto !important;
+    height: auto !important;
+    min-height: 220px !important;
+    max-height: 46vh !important;
+    overflow-y: auto !important;
+  }
+}
+
+/* v19: keep desktop supporting controls compact so the conversation gets the remaining space. */
+@media (min-width: 1101px) {
+  body:not([data-stage="idle"]) .live-head { padding-top: 6px !important; padding-bottom: 6px !important; }
+  body:not([data-stage="idle"]) .why-mini { padding-top: 4px !important; padding-bottom: 4px !important; margin-top: 6px !important; margin-bottom: 6px !important; }
+  body:not([data-stage="idle"]) .stage .transcript-head { padding-top: 6px !important; padding-bottom: 6px !important; }
+  body:not([data-stage="idle"]) .stage > .composer { gap: 6px !important; padding-top: 8px !important; padding-bottom: 10px !important; }
+  body:not([data-stage="idle"]) .stage .voice-bar { padding-top: 4px !important; padding-bottom: 4px !important; }
+  body:not([data-stage="idle"]) .stage .voice-bar .mic-status { padding-top: 2px !important; padding-bottom: 2px !important; }
+  body:not([data-stage="idle"]) .stage .voice-bar button { min-height: 32px !important; padding-top: 3px !important; padding-bottom: 3px !important; }
+  body:not([data-stage="idle"]) .stage .tools-body { display: flex; flex-flow: row wrap; align-items: center; justify-content: space-between; gap: 6px 12px; padding-top: 5px; }
+  body:not([data-stage="idle"]) .stage .tools-body > .hero-scenarios { flex: 0 0 100%; }
+  body:not([data-stage="idle"]) .stage #transcript .msg { padding-top: 7px; padding-bottom: 6px; }
+  body:not([data-stage="idle"]) .stage #transcript { gap: 7px; padding-top: 10px !important; padding-bottom: 10px !important; }
 }
