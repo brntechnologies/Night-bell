@@ -1,5 +1,7 @@
 # NightBell
 
+Current release: **v25**.
+
 **At 1 AM in a Bengaluru apartment, a sink leak should not become a guessing game.**
 
 Priya calls about water under the kitchen sink. Mid-call she says there are sparks near the switchboard. NightBell's deterministic safety guardrail catches that electrical hazard in about 2.2 ms, before the language model replies, upgrades the ticket, and alerts the on-shift electrician. In the scripted demo, Imran presses 1 to accept, and Priya gets a closed-loop ETA update. That resident callback is a simulated in-app update, not a PSTN call or SMS.
@@ -28,7 +30,7 @@ Requires Node.js 22.6+ (developed on Node 24).
 npm install && npm start
 ~~~
 
-Each dashboard normally uses its own isolated session. Open **https://nightbell.brn.co.in/?session=default** (or add `?session=default` locally) to watch real Twilio phone calls live; `?session=<id>` opens a specific dashboard session. The shared live session is also used when `?session=` is omitted, empty, or invalid. Those requests return 401 unless `NIGHTBELL_ADMIN_TOKEN` is supplied. Prefer `Authorization: Bearer <token>` or `X-Admin-Token`. `?admin_token=` is accepted only for `GET /events` (browser `EventSource` cannot send headers) and the `/sim` WebSocket (browser WebSocket cannot send headers). Mutating POST routes ignore `?admin_token=`.
+Each dashboard normally uses its own isolated session. Open **https://nightbell.brn.co.in/?session=default** (or add `?session=default` locally) to watch real Twilio phone calls live; `?session=<id>` opens a specific dashboard session. The shared live session is also used when `?session=` is omitted, empty, or invalid. Those requests return 401 unless `NIGHTBELL_ADMIN_TOKEN` is supplied. The admin token is accepted only in the `Authorization: Bearer <token>` or `X-Admin-Token` header; `?admin_token=` is rejected on every route (v25), so the reusable secret never appears in URLs, proxy logs or browser history. Because browser `EventSource` cannot send headers, an authorised operator dashboard mints a cryptographically random, single-use, read-only stream ticket with `POST /api/admin/stream-token` (admin header required, 30-second TTL, `scope: "events"`) and opens `GET /events?session=default&stream_token=<ticket>`; the ticket is consumed on first use, and expired or reused tickets return 401. The `/sim` WebSocket on the default session accepts the admin token only as a header. A visitor who opens `?session=default` without authorisation sees an "Operator Session Protected — Admin Token Required" notice with a one-click **Open isolated demo session** button.
 
 Open **http://localhost:8080** and click **Start live call**, or click **Play scripted demo**. A live call automatically speaks the greeting and then listens continuously, in English or Hindi. NightBell stops listening while it thinks and speaks, and resumes after each reply. Use **Mute mic / Unmute mic**, type into the text box, tap the quick-phrase chips, press the keypad buttons, or click **Interrupt agent** to barge in. If the microphone is unavailable, spoken replies and typing continue to work. The scripted demo never opens the microphone. If GROQ_API_KEY or GEMINI_API_KEY is set in the environment, NightBell uses that LLM; otherwise it runs a built-in offline dispatcher, so the demo always works.
 
@@ -68,7 +70,7 @@ Inspired by NVIDIA SkillEvaluator's Tier 3 idea of comparing behaviour with and 
 | Crisis phrases | A model may open a maintenance ticket | Supportive helpline reply, no maintenance ticket | Covered by unit tests, not a separate benchmark column |
 | Generic chat | A model may invent a ticket | No fake ticket on generic chat | 18/18 |
 
-Overall offline deterministic benchmark: **121/121** calls passed. Guardrail latency p50 **2.2 ms**, p95 **5.9 ms**. Say **0 false alarms across 121 offline deterministic benchmark calls** — this is not a claim about live LLM or phone-call traffic.
+Overall offline deterministic benchmark: **121/121** calls passed. Guardrail latency p50 **2.2 ms**, p95 **5.9 ms**. Say **15/15 negation traps suppressed · 121/121 offline benchmark calls** — this is not a claim about live LLM or phone-call traffic.
 
 ## Community knowledge
 
@@ -220,11 +222,11 @@ test/           node:test suites
 
 ## Tests
 
-npm test runs 293 tests (293/293 passing in v23) covering the voice webhook and TwiML, the completion/handoff callback, signature validation, the ConversationRelay protocol (setup, prompt, partial prompts, interrupt, DTMF, error/info, malformed frames), tool calls, LLM tool-calling with a scripted fake model, provider fallback, safety escalation, spoken flat numbers, edge cases, and the simulator voice (POST /api/tts provider order, Sarvam request shape, fallbacks, caching, validation, and the ConversationRelay Indian voices).
+npm test runs 302 tests (302/302 passing in v25: the 293 earlier tests plus 9 in `test/v25-audit.test.ts`) covering the voice webhook and TwiML, the completion/handoff callback, signature validation, the ConversationRelay protocol (setup, prompt, partial prompts, interrupt, DTMF, error/info, malformed frames), tool calls, LLM tool-calling with a scripted fake model, provider fallback, safety escalation, spoken flat numbers, edge cases, and the simulator voice (POST /api/tts provider order, Sarvam request shape, fallbacks, caching, validation, and the ConversationRelay Indian voices).
 
 Run the v19 headless Chrome layout and interaction checks with `node --disable-warning=ExperimentalWarning scripts/v19-browser-verify.mjs`. All 21/21 checks passed at 390×844, 540×900, 1440×900 and 1920×1080, including authorised live Twilio viewing through `?session=default` (unauthenticated requests to that session return 401).
 
-Run the v20 checks with `node --disable-warning=ExperimentalWarning scripts/v20-browser-verify.mjs` (7/7) and the v21 checks with `node --disable-warning=ExperimentalWarning scripts/v21-browser-verify.mjs` (9/9 at 390, 540, 1440 and 1920 px). Run the v22 checks with `node --disable-warning=ExperimentalWarning scripts/v22-browser-verify.mjs` (6/6).
+Run the v20 checks with `node --disable-warning=ExperimentalWarning scripts/v20-browser-verify.mjs` (7/7) and the v21 checks with `node --disable-warning=ExperimentalWarning scripts/v21-browser-verify.mjs` (9/9 at 390, 540, 1440 and 1920 px). Run the v22 checks with `node --disable-warning=ExperimentalWarning scripts/v22-browser-verify.mjs` (6/6). Run the v25 checks with `node --disable-warning=ExperimentalWarning scripts/v25-browser-verify.mjs` (8/8): neighbour hazard paraphrases in Guardrail Lab, the Hinglish dry denial, the unknown-caller multi-turn ticket, single-use stream tickets, the protected `?session=default` notice at 1440 and 540 px, and header pill clipping at 390, 540, 1440 and 1920 px.
 
 ## Demo data
 

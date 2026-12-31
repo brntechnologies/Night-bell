@@ -305,7 +305,12 @@ try {
         await sleep(100);
       }
       await sleep(300);
-      await send("Page.navigate",{url:base+"/?session=default&admin_token=v19-browser-admin"});
+      // v25: the admin token never travels in a URL; the operator keeps it in sessionStorage and the page
+      // mints a single-use stream ticket (POST /api/admin/stream-token with Authorization: Bearer) for /events.
+      await send("Page.navigate",{url:base+"/"});
+      await waitFor("() => document.body && document.readyState === 'complete'");
+      await evalJs("sessionStorage.setItem('nightbell_admin_token','v19-browser-admin')");
+      await send("Page.navigate",{url:base+"/?session=default"});
       await waitFor("() => document.body && document.body.dataset.session==='default' && document.getElementById('transcript')?.innerText.includes('My child is locked inside the bathroom')");
       await assertLocked("default dashboard replay");
       assert.equal(await evalJs("document.getElementById('ticketCount').textContent.trim()"),"1");

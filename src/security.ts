@@ -37,3 +37,32 @@ export function isOutboundAdminAuthorized(headers: { authorization?: string | st
   const headerOk = matches(headers["x-admin-token"]);
   return bearerOk || headerOk;
 }
+
+// v25: short-lived, single-use, read-only stream tickets. Browser EventSource cannot send
+// Authorization headers, so an authorised operator mints a ticket with the admin token in a
+// header and puts only the disposable ticket in the /events URL. The reusable admin secret
+// never travels in a URL.
+interface StreamTicket { expiresAt: number; scope: "events"; session: string }
+const streamTickets = new Map<string, StreamTicket>();
+export const STREAM_TICKET_TTL_SEC = 30;
+
+function pruneStreamTickets(now = Date.now()): void {
+  for (const [k, v] of streamTickets) if (v.expiresAt <= now) streamTickets.delete(k);
+}
+
+export function mintStreamTicket(session = "default"): { token: string; expiresInSec: number; scope: "events" } {
+  pruneStreamTickets();
+  const token = crypto.randomBytes(32).toString("base64url");
+  streamTickets.set(crypto.createHash("sha256").update(token).digest("hex"), { expiresAt: Date.now() + STREAM_TICKET_TTL_SEC * 1000, scope: "events", session });
+  return { token, expiresInSec: STREAM_TICKET_TTL_SEC, scope: "events" };
+}
+
+/** Validates and immediately consumes a stream ticket. Expired, reused, unknown or wrong-session tickets fail. */
+export function consumeStreamTicket(token: string | null | undefined, session = "default"): boolean {
+  if (!token || typeof token !== "string" || token.length > 128) return false;
+  const key = crypto.createHash("sha256").update(token).digest("hex");
+  const entry = streamTickets.get(key);
+  if (!entry) return false;
+  streamTickets.delete(key);
+  return entry.expiresAt > Date.now() && entry.scope === "events" && entry.session === session;
+}

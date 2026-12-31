@@ -266,7 +266,7 @@ test("v12 Medium #6: cancelled NB-1001 is excluded from the Active tickets count
 test("v12 Design #7: honest timing copy, hero scenarios, reset session, no Payil jargon, banner hidden on load", () => {
   const html = fs.readFileSync(path.join(ROOT, "public/index.html"), "utf8");
   const css = fs.readFileSync(path.join(ROOT, "public/styles.css"), "utf8");
-  assert.match(html, /Deterministic · Pre-LLM · ~1–10ms/);
+  assert.match(html, /Deterministic · Pre-LLM · 2.2 ms p50 offline/); // v25: honest offline latency label
   assert.doesNotMatch(html, /p95 &lt;6ms/);
   assert.match(html, /id="emergencyBanner"[^>]*hidden/);
   assert.match(html, /Reset session/);

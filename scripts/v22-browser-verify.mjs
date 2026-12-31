@@ -78,7 +78,7 @@ try {
   pass("Guardrail Lab stays CLEAR/suppressed after a live gas emergency");
 
   const claim = await evalJs("document.querySelector('footer').textContent + ' ' + document.body.textContent");
-  assert.match(claim, /0 false alarms across 121 offline deterministic benchmark calls/);
+  assert.ok(claim.includes("15/15 negation traps suppressed · 121/121 offline benchmark calls"));
   pass("qualified offline deterministic false-alarm claim is visible");
 
   const interruptSrc = await evalJs("document.documentElement.outerHTML && true");

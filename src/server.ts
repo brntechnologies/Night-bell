@@ -24,7 +24,7 @@ import { AgentSession } from "./agent.ts";
 import { loadKnowledge } from "./knowledge.ts";
 import { selectProviders, type LLMProvider } from "./llm.ts";
 import { completeTwiml, relayTwiml } from "./twiml.ts";
-import { isOutboundAdminAuthorized, validateSignature, validateWsSignature } from "./security.ts";
+import { consumeStreamTicket, isOutboundAdminAuthorized, mintStreamTicket, validateSignature, validateWsSignature } from "./security.ts";
 import { store, defaultStore as defaultStoreRef, isActiveTicket } from "./store.ts";
 import { cleanSessionId, getOps, onSessionsPruned, runInSession, type OpsSession } from "./sessions.ts";
 import { synthesize, ttsInfo, TtsError, type TtsDeps } from "./tts.ts";
@@ -137,16 +137,21 @@ function allowRate(req: http.IncomingMessage, kind: "chat" | "outbound"): boolea
   return true;
 }
 
-function adminTokenFrom(req: http.IncomingMessage, url: URL, allowQuery = false): boolean {
+function adminTokenFrom(req: http.IncomingMessage, _url: URL, _allowQuery = false): boolean {
   const expected = process.env.NIGHTBELL_ADMIN_TOKEN;
   if (!expected || !expected.trim()) return false;
-  if (isOutboundAdminAuthorized(req.headers)) return true;
-  // Query-string tokens can leak through logs and browser history. Accept ?admin_token=
-  // only where the browser cannot send headers: GET /events (EventSource) and the /sim WebSocket.
-  if (!allowQuery) return false;
-  const q = url.searchParams.get("admin_token");
-  if (!q) return false;
-  return isOutboundAdminAuthorized({ authorization: "Bearer " + q });
+  // v25: header-only. ?admin_token= is never accepted on any route, so the reusable admin secret
+  // cannot leak through URLs, reverse-proxy logs or browser history.
+  return isOutboundAdminAuthorized(req.headers);
+}
+
+/** v25: GET /events on the default session may instead present a single-use stream ticket. */
+function defaultEventsTicketOk(req: http.IncomingMessage, url: URL, p: string): boolean {
+  if (req.method !== "GET" || p !== "/events") return false;
+  if (url.searchParams.has("admin_token")) return false;
+  const expected = process.env.NIGHTBELL_ADMIN_TOKEN;
+  if (!expected || !expected.trim()) return false;
+  return consumeStreamTicket(url.searchParams.get("stream_token"), "default");
 }
 
 /** True when the request resolves onto the shared live Twilio session, including omitted, empty, or invalid ids. */
@@ -160,8 +165,9 @@ function defaultSessionBlocked(req: http.IncomingMessage, url: URL, p: string): 
   if (!targetsDefaultSession(url)) return false;
   const ack = /^\/api\/tickets\/[^/]+\/ack$/.test(p);
   if (!DEFAULT_SESSION_PATHS.has(p) && !ack && p !== "/sim") return false;
-  const allowQuery = req.method === "GET" && p === "/events";
-  return !adminTokenFrom(req, url, allowQuery);
+  if (adminTokenFrom(req, url)) return false;
+  if (defaultEventsTicketOk(req, url, p)) return false;
+  return true;
 }
 
 export function createServer(opts: ServerOptions = {}) {
@@ -242,6 +248,14 @@ export function createServer(opts: ServerOptions = {}) {
         });
         const data: any = await r.json().catch(() => ({}));
         return json(res, r.ok ? 200 : 502, r.ok ? { ok: true, callSid: data.sid, status: data.status } : { ok: false, error: `Twilio returned HTTP ${r.status}` });
+      }
+
+      if (p === "/api/admin/stream-token" && req.method === "POST") {
+        if (!isOutboundAdminAuthorized(req.headers)) {
+          res.setHeader("WWW-Authenticate", "Bearer");
+          return json(res, 401, { ok: false, error: "Unauthorized: minting a stream ticket requires the admin token in an Authorization or X-Admin-Token header." });
+        }
+        return json(res, 200, { ok: true, ...mintStreamTicket("default") });
       }
 
       if (p === "/events" && req.method === "GET") {
@@ -494,7 +508,8 @@ export function createServer(opts: ServerOptions = {}) {
       socket.destroy();
       return;
     }
-    if (url.pathname === "/sim" && cleanSessionId(url.searchParams.get("session")) === "default" && !adminTokenFrom(req, url, true)) {
+    // v25: the default-session simulator socket accepts the admin token only via header, never via query string.
+    if (url.pathname === "/sim" && cleanSessionId(url.searchParams.get("session")) === "default" && (url.searchParams.has("admin_token") || !adminTokenFrom(req, url))) {
       socket.write("HTTP/1.1 401 Unauthorized\r\n\r\n");
       socket.destroy();
       return;

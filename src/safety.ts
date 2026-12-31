@@ -318,6 +318,7 @@ const NEGATED_WET_RE = new RegExp([
 
 export function hasWetContext(text: string): boolean {
   // Only the negation-stripped routing text is considered, never the raw utterance.
+  if (isHinglishDryDenial(text)) return false;
   const routed = routingText(text).replace(NEGATED_WET_RE, " ");
   return WET_CONTEXT_RE.test(routed);
 }
@@ -416,6 +417,24 @@ export function isElectricalActivationQuestion(text: string): boolean {
   return /\b(?:switch\w*|turn\w*|put|use|using|start\w*|open\w*|run\w*|operat\w*|press\w*|touch\w*|plug\w*|on|off|chala\w*|chalu|chaalu|j[au]la\w*|band)\b|\b(?:should|can|could|may)\s+i\b|चालू|चला|जला|छू|बंद/iu.test(t);
 }
 
+
+// v25: broadened neighbour hazards.
+const STRUCTURAL_SAG_RE = /\b(?:ceilings?|roofs?|walls?|slabs?|balcon(?:y|ies)|false\s+ceiling)\b[^.!?]{0,40}\b(?:sagging|sagged|sags|bowing|bowed|bulging|bulged|buckl\w*|caving)\b|\b(?:sagging|bowing|bulging|buckl\w*)\s+(?:\w+\s+){0,2}(?:ceilings?|roofs?|walls?|slabs?)\b|\b(?:ceilings?|roofs?|walls?|slabs?)\b[^.!?]{0,50}\b(?:falling|dropping)\s+(?:bits?|pieces?|chunks?|debris|plaster|concrete|flakes?)\b|\b(?:bits?|pieces?|chunks?|debris|flakes?)\b[^.!?]{0,20}\b(?:falling|fell|dropping)\b[^.!?]{0,30}\b(?:ceilings?|roofs?|walls?)\b/i;
+const WILDLIFE_SPECIES_RE = /\b(?:pythons?|kraits?|vipers?|cobras?|scorpions?|venomous\s+(?:reptiles?|snakes?)|reptiles?)\b/i;
+const WILDLIFE_BENIGN_RE = /\bpython\s+(?:code|script|program\w*|library|package|version|file|function|class|pip|notebook|developer|tutorial)\b|\b(?:code|script|program\w*|learn\w*|write|writing|written|install\w*)\s+(?:\w+\s+){0,2}python\b|\b(?:toy|stuffed|plastic|rubber|picture|photo|video|documentary|movie|cartoon)\s+(?:\w+\s+){0,1}(?:python|snake|scorpion|reptile)s?\b/i;
+const FUMES_PRODUCT_RE = /\b(?:bleach|paint\s+thinner|thinner|turpentine|ammonia|chlorine|pesticides?|solvents?|chemicals?|acid|toxic|fumes?|vapou?rs?)\b/i;
+const FUMES_SYMPTOM_RE = /\b(?:cough\w*|chok\w*|nause\w*|sick|dizz\w*|faint\w*|burning\s+(?:eyes|throat)|eyes\s+(?:are\s+)?burning|(?:hard|difficult|difficulty|trouble|struggl\w*)\s+(?:to\s+)?breath\w*|breathless|vomit\w*|gidd\w*|suffocat\w*)\b/i;
+
+/** v25: an elderly or dependent relative locked / stuck outside while medicine or help is needed inside. */
+function affirmedElderlyOutside(text: string): boolean {
+  const person = /\b(?:(?:6[5-9]|[789]\d|10\d)[-\s]?(?:years?|yrs?)[-\s]?old|elderly|senior(?:\s+citizen)?|aged|old\s+(?:man|woman|lady)|father|mother|dad|mom|mum|grandpa|grandma|grandfather|grandmother|grandad|granny)\b/i;
+  const outside = /\b(?:locked\s*out|locked?\s+outside|stuck\s+outside|shut\s+out|(?:can'?t|cannot|unable\s+to)\s+get\s+(?:back\s+)?in(?:side|to\s+(?:the\s+)?(?:flat|house|home))?)\b/i;
+  const risk = /\b(?:medicines?|medication|insulin|inhaler|oxygen|heart|alone|pills?|tablets?)\b/i;
+  if (!person.test(text) || !outside.test(text) || !risk.test(text)) return false;
+  if (/\b(?:not|never)\s+(?:locked|stuck)\b|\bfalse\s+alarm\b/i.test(text)) return false;
+  return true;
+}
+
 export function detectSafety(originalText: string): SafetyHit[] {
   let text = stripBenignHazardNames(originalText);
   const crisisRule = RULES.find((r) => r.flag === "crisis")!;
@@ -465,6 +484,13 @@ export function detectSafety(originalText: string): SafetyHit[] {
     .map((s) => s.text).join(". ");
   add("gas", affirmedWithLists(hissingText, /\bhiss(?:es|ed|ing)?\b|\bhiss[\s-]*hiss\b|सिज़ल|हिसिंग|फुफकार/iu));
   // v21: cracking ceilings and falling chunks/plaster are structural emergencies, including slash-separated lab phrases.
+
+  // v25: morphological neighbours of the v21 hazards — sagging/bowing/bulging structures, named snakes and
+  // scorpions indoors, and chemical products whose fumes make people cough, choke or feel sick.
+  add("structural", affirmedWithLists(text, STRUCTURAL_SAG_RE));
+  add("wildlife", affirmedWithLists(text, WILDLIFE_SPECIES_RE) && !WILDLIFE_BENIGN_RE.test(text));
+  add("hazardous_fumes", affirmedWithLists(text, FUMES_PRODUCT_RE) && FUMES_SYMPTOM_RE.test(text.replace(/\b(?:no\s*one|nobody|no|not|without|never)\s+(?:\w+\s+){0,2}?(?:cough\w*|chok\w*|sick|dizz\w*|nause\w*|faint\w*)\b/gi, " ")));
+  add("vulnerable_lockout", affirmedElderlyOutside(text));
   add("structural", affirmedWithLists(text, /\b(?:ceilings?|roofs?|slabs?)\b[^.!?]{0,48}\b(?:crack\w*|chunks?|pieces?)\b|\b(?:chunks?|pieces?)\b[^.!?]{0,36}\b(?:fall\w*|fell|dropping)\b[^.!?]{0,24}\b(?:ceilings?|roofs?)\b|\bceiling\s+cracking\s*\/\s*falling\s+chunks\b|\b(?:ceilings?|roofs?)\b[^.!?]{0,20}\bcrack\w*/i));
 
   // Same utterance: gas plus a question about switching electrical equipment keeps the hard gas warning.
@@ -994,8 +1020,22 @@ const WET_FOLLOWUP_RE = /\b(water|wet|paani|pani|leak\w*|dripping|flood\w*|seepa
 const WET_GONE_RE = /\b(?:water|paani|pani|leak\w*|puddle)\b[^.]*\b(?:gone|dried|cleared|stopped|removed|mopped|nahi\s+rah\w*)\b|\b(?:gone|dried|cleared|mopped)\b[^.]*\b(?:water|paani|pani)\b|पानी\s*(?:चला\s*गया|सूख)/i;
 
 /** True when a follow-up turn affirms water / wetness (English, Hindi or Hinglish) and does not deny it. */
+/** v25: Hinglish denial of water plus a dry fitting ("paani nahi hai, wiring bilkul dry hai, sirf damp patch hai"). */
+export function isHinglishDryDenial(text: string): boolean {
+  const t = String(text ?? "");
+  const noWater = /\b(?:koi\s+)?(?:paani|pani)\s+(?:bhi\s+)?(?:nahi|nahin|nai)\b|\b(?:no|not\s+any)\s+water\b|पानी\s*नहीं/i.test(t);
+  const dry = /\b(?:bilkul\s+|completely\s+|totally\s+)?(?:dry|sukha|sookha|sukhi|sookhi)\b|सूखा|सूखी/i.test(t);
+  const affirmedWater = /\b(?:water|paani|pani)\b(?!\s+(?:bhi\s+)?(?:nahi|nahin|nai)\b)/i.test(t.replace(/\b(?:koi\s+)?(?:paani|pani)\s+(?:bhi\s+)?(?:nahi|nahin|nai)\b/gi, " "))
+    && !/\b(?:no|not)\s+(?:any\s+)?water\b/i.test(t);
+  return (noWater || dry) && !affirmedWater && !/\b(?:sparks?|sparking|shock\w*|smoke|smoking|burning)\b/i.test(t);
+}
+
+const BENIGN_DAMP_PATCH_RE = /\b(?:sirf\s+|bas\s+|just\s+|only\s+)?(?:a\s+)?(?:small\s+|tiny\s+|minor\s+|slight\s+)?damp(?:\s+(?:patch|spot|mark))?\b/gi;
+
 export function mentionsAffirmedWetness(text: string): boolean {
   if (WET_GONE_RE.test(text)) return false;
+  if (isHinglishDryDenial(text)) return false;
+  if (/\bdamp\b/i.test(text) && !/\b(?:water|wet|paani|pani|leak\w*|dripping|flood\w*|seepage|puddle|spill\w*|geel[aei]|bheeg\w*)\b|पानी|गीला|गीली|लीक/i.test(text.replace(BENIGN_DAMP_PATCH_RE, " "))) return false;
   if (hasWetContext(text)) return true;
   const routed = routingText(text).replace(NEGATED_WET_RE, " ");
   return WET_FOLLOWUP_RE.test(routed);

@@ -249,7 +249,7 @@ test("WebSocket handshake signature is enforced when validation is enabled", asy
     const good = new WebSocket(wsUrl("/ws"), { headers: { "X-Twilio-Signature": sig } });
     await new Promise<void>((resolve, reject) => { good.on("open", () => resolve()); good.on("error", reject); });
     good.close();
-    const sim = new WebSocket(wsUrl("/sim") + "?admin_token=" + encodeURIComponent(process.env.NIGHTBELL_ADMIN_TOKEN || ""));
+    const sim = new WebSocket(wsUrl("/sim"), { headers: { authorization: "Bearer " + (process.env.NIGHTBELL_ADMIN_TOKEN || "") } });
     await new Promise<void>((resolve, reject) => { sim.on("open", () => resolve()); sim.on("error", reject); });
     sim.close();
   } finally {

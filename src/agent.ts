@@ -730,7 +730,17 @@ export class AgentSession {
       if (ref && (!this.ctx.flat || ref.flat === this.ctx.flat)) this.setActiveTicket(ref.id);
     }
 
-    const turnName = extractStatedName(text);
+    let turnName = extractStatedName(text);
+    // v25: while an unknown caller with a pending consented issue is being asked for their name,
+    // a bare 1–3 word reply ("Rohan", "Rohan Mehta") IS the name, not an unknown phrase.
+    if (!turnName && this.unknownCaller && this.pendingIssue && this.ctx.flat && !this.statedName) {
+      turnName = bareNameReply(text);
+      if (turnName) {
+        this.statedName = turnName;
+        this.ctx.residentName = turnName;
+        this.ctx.identityVerified = true;
+      }
+    }
     const validSpokenFlat = spokenFlat && !spokenFlat.startsWith("?-") ? spokenFlat : undefined;
     // An identity-only turn is acknowledged warmly; an earlier pending issue still gets dispatched.
     const identityProvided = Boolean(turnName || validSpokenFlat) && !wantsEnglish && !wantsHindi;
@@ -947,6 +957,15 @@ export class AgentSession {
         answeredStatus = true;
         reply = { text: this.statusReply(actionPortion), engine: "rules" };
       }
+    } else if (!hits.length && (this.pendingIssue || this.pendingConsentIssue) && !this.ticketId && DO_NOT_LOG_RE.test(text)) {
+      // v25: "do not log" / "never mind" / "cancel that" while collecting details drops the pending issue.
+      this.pendingIssue = undefined;
+      this.pendingConsentIssue = undefined;
+      this.lastDeclinedIssue = undefined;
+      this.ctx.awaitingConsent = false;
+      this.ctx.authorisedIssue = false;
+      this.turnAction = true;
+      reply = { text: this.hindi ? "ठीक है, मैंने कोई टिकट दर्ज नहीं की है। और कुछ मदद चाहिए?" : "Okay, no ticket was created. Is there anything else I can help with?", engine: "rules" };
     } else if (consentConfirm && (this.pendingConsentIssue || this.lastDeclinedIssue)) {
       const consented = (this.pendingConsentIssue ?? this.lastDeclinedIssue)!;
       this.pendingConsentIssue = undefined;
@@ -1028,6 +1047,9 @@ export class AgentSession {
       // Offline rules mode: generic chat gets a warm, helpful reply instead of "I didn't catch the exact issue".
       this.informationalTurn = !isUnintelligible(text);
       reply = { text: this.informationalTurn ? this.informationalFallback() : this.clarify(text), engine: "rules" };
+    } else if (this.unknownCaller && this.pendingIssue && this.ctx.flat && this.statedName && !trade && turnName) {
+      // v25: the caller just gave the missing name; log the saved issue with the saved flat and this name.
+      reply = { text: this.rulesTurn(this.pendingIssue), engine: "rules" };
     } else if (this.unknownCaller && this.pendingIssue && this.ctx.flat && (this.statedName || spokenFlat) && !trade) {
       if (this.needsVerification(text)) reply = { text: this.verificationPrompt(text), engine: "rules" };
       else reply = { text: this.rulesTurn(text), engine: "rules" };
@@ -2111,12 +2133,14 @@ export function cleanForSpeech(s: string): string {
   return formatFlatsForSpeech(formatTicketsForSpeech(naturalNames(clean)));
 }
 
+const NAME_NOT_A_NAME = new Set(["problem", "issue", "leak", "leaking", "urgent", "emergency", "nothing", "fine", "good", "bad", "broken", "stuck", "done", "sure", "what", "why", "who", "how", "help", "waiting", "coming", "going", "calling", "outside", "inside", "home", "alone", "scared", "worried", "tired", "busy", "haan", "nahi", "theek", "ticket", "cancel", "stop", "hello", "hi", "thanks", "thank", "haan", "ji"]);
+
 const NAME_STOP = new Set(["locked", "calling", "stuck", "in", "at", "from", "the", "a", "an", "having", "facing", "not", "unable", "outside", "inside", "here", "sorry", "fine", "ok", "okay", "sure", "flat", "block", "resident", "owner", "tenant", "guest", "yes", "no", "water", "leaking",
   "hai", "hain", "hoon", "hun", "hu", "bol", "se", "ka", "ki", "ke", "aur", "and", "mera", "meri", "main", "mein", "ji", "please", "call", "calling", "speaking", "flat", "block"]);
 
 const titleName = (w: string) => /^[\u0900-\u097F]/.test(w) ? w : w.charAt(0).toUpperCase() + w.slice(1).toLowerCase();
 
-function collectName(raw: string): string | undefined {
+function collectName(raw: string, allowSingle = false): string | undefined {
   const words: string[] = [];
   for (const w of raw.replace(/[,.!?;:।]+/g, " ").split(/\s+/)) {
     if (!w) continue;
@@ -2124,10 +2148,27 @@ function collectName(raw: string): string | undefined {
     words.push(w);
     if (words.length === 4) break;
   }
-  if (words.length < 2) return undefined; // full name required
+  if (words.length < 1) return undefined;
+  if (words.length < 2 && (!allowSingle || !/^[\p{L}][\p{L}.'-]+$/u.test(words[0]) || NAME_NOT_A_NAME.has(words[0].toLowerCase()))) return undefined;
   if (/^(?:this|that|it|there|here|not|still)$/i.test(words[0])) return undefined;
   return words.map(titleName).join(" ");
 }
+
+
+const DO_NOT_LOG_RE = /\b(?:do\s+not|don'?t|dont|never)\s+(?:log|create|raise|book|register)\b|\bnever\s*mind\b|\bcancel\s+(?:that|it|this)\b|\bmat\s+(?:likh\w*|log)\b|\brehne\s+d(?:o|ijiye)\b/i;
+
+/** v25: a bare 1–3 word name reply, e.g. "Rohan" or "Rohan Mehta". */
+function bareNameReply(text: string): string | undefined {
+  const clean = String(text ?? "").replace(/[,.!?;:।]+/g, " ").trim();
+  if (!clean || /\d/.test(clean)) return undefined;
+  const words = clean.split(/\s+/);
+  if (words.length < 1 || words.length > 3) return undefined;
+  if (!words.every((w) => /^[\p{L}][\p{L}.'-]*$/u.test(w))) return undefined;
+  const lower = words.map((w) => w.toLowerCase());
+  if (lower.some((w) => NAME_STOP.has(w) || NAME_NOT_A_NAME.has(w) || BARE_NAME_BLOCK.has(w))) return undefined;
+  return words.map(titleName).join(" ");
+}
+const BARE_NAME_BLOCK = new Set(["hello", "hi", "hey", "thanks", "thank", "you", "please", "what", "why", "who", "where", "when", "how", "help", "haan", "nahi", "ji", "acha", "theek", "hmm", "ok", "okay", "bye", "cancel", "stop", "wait", "repeat", "status", "nothing", "problem", "issue", "leak", "water", "log", "ticket", "dont", "don't", "do", "not", "never", "mind", "forget", "forgot", "sorry", "actually", "maybe", "later"]);
 
 /** Extract a stated full name: "my name is Anil Kumar", "this is Anil Kumar", "I am Anil Kumar", "मेरा नाम अनिल कुमार है". */
 export function extractStatedName(text: string): string | undefined {
@@ -2146,7 +2187,7 @@ export function extractStatedName(text: string): string | undefined {
   for (const re of patterns) {
     const m = clean.match(re);
     if (m?.[1]) {
-      const name = collectName(m[1]);
+      const name = collectName(m[1], true);
       if (name) return name;
     }
   }

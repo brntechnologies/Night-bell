@@ -31,8 +31,18 @@ export function authorizeDefaultSim(url: string): string {
   const id = (raw ?? "").trim();
   const resolvedDefault = !id || id === "default" || !/^[A-Za-z0-9_-]{1,64}$/.test(id);
   const token = process.env.NIGHTBELL_ADMIN_TOKEN;
-  if (resolvedDefault && token && !u.searchParams.get("admin_token")) u.searchParams.set("admin_token", token);
+  void resolvedDefault; void token;
   return u.toString();
+}
+
+/** v25: default-session simulator sockets authorise with a header, never a query-string token. */
+export function defaultSimHeaders(url: string): { headers: Record<string, string> } | undefined {
+  const u = new URL(url);
+  if (u.pathname !== "/sim") return undefined;
+  const id = (u.searchParams.get("session") ?? "").trim();
+  const resolvedDefault = !id || id === "default" || !/^[A-Za-z0-9_-]{1,64}$/.test(id);
+  const token = process.env.NIGHTBELL_ADMIN_TOKEN;
+  return resolvedDefault && token ? { headers: { authorization: "Bearer " + token } } : undefined;
 }
 
 /** A client that speaks the ConversationRelay protocol and collects agent replies turn by turn. */
@@ -45,7 +55,9 @@ export class RelayClient {
   ends: Frame[] = [];
 
   constructor(url: string) {
-    this.ws = new WebSocket(authorizeDefaultSim(url));
+    const target = authorizeDefaultSim(url);
+    const auth = defaultSimHeaders(target);
+    this.ws = auth ? new WebSocket(target, auth) : new WebSocket(target);
     this.ws.on("message", (d) => {
       const m = JSON.parse(d.toString()) as Frame;
       this.frames.push(m);

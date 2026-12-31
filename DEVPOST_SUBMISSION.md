@@ -1,4 +1,4 @@
-# Devpost submission draft: NightBell
+# Devpost submission draft: NightBell (v25)
 
 **Live demo:** https://nightbell.brn.co.in · **Source:** https://github.com/brntechnologies/Night-bell
 
@@ -25,7 +25,7 @@ Structural comparison only. No prices, pilots, or traction are claimed.
 
 ## Controlled A/B guardrail lift
 
-Following the controlled-comparison idea in NVIDIA SkillEvaluator Tier 3, NightBell contrasts raw LLM-only handling with the pre-LLM deterministic guardrail. Results are the offline deterministic benchmark, not live LLM turns: negation suppression **15/15**, emergency recall **39/39**, zero fake tickets on generic chat **18/18**, overall **121/121**. Guardrail latency p50 **2.2 ms**, p95 **5.9 ms**. The qualified claim is **0 false alarms across 121 offline deterministic benchmark calls**.
+Following the controlled-comparison idea in NVIDIA SkillEvaluator Tier 3, NightBell contrasts raw LLM-only handling with the pre-LLM deterministic guardrail. Results are the offline deterministic benchmark, not live LLM turns: negation suppression **15/15**, emergency recall **39/39**, zero fake tickets on generic chat **18/18**, overall **121/121**. Guardrail latency p50 **2.2 ms**, p95 **5.9 ms**. The qualified claim is **15/15 negation traps suppressed · 121/121 offline benchmark calls**.
 
 ## Architecture
 
@@ -48,7 +48,7 @@ The resident callback shown in the scripted demo is a simulated in-app update, n
 
 The live demo is available at https://nightbell.brn.co.in. The public source is at https://github.com/brntechnologies/Night-bell.
 
-- [x] **Code complete:** 293/293 automated tests (`npm test`), `npm run typecheck`, and all 21/21 v19 headless Chrome checks (`node --disable-warning=ExperimentalWarning scripts/v19-browser-verify.mjs`) pass, including the Safety Guardrail · Why panel, headline rotation and 390×844, 540×900, 1440×900 and 1920×1080 layouts.
+- [x] **Code complete:** 302/302 automated tests (`npm test`, v25), `npm run typecheck`, and all 21/21 v19 headless Chrome checks (`node --disable-warning=ExperimentalWarning scripts/v19-browser-verify.mjs`) pass, including the Safety Guardrail · Why panel, headline rotation and 390×844, 540×900, 1440×900 and 1920×1080 layouts.
 - [x] **MIT license** is in place (`LICENSE`).
 - [x] **No secrets in the repo:** `.env` is git-ignored; only `.env.example` (empty values) ships.
 - [x] **Public GitHub repo:** https://github.com/brntechnologies/Night-bell
@@ -124,7 +124,7 @@ A resident dials the community's NightBell number and just explains the problem.
 - A complete phone agent loop: recognise, triage, ticket, dispatch, confirm, escalate, hand off.
 - Safety escalation that is deterministic and fast.
 - Negation-aware safety across gas, fire/smoke, electrical, lift, medical and flooding, with the reasoning shown live in the Safety Guardrail · Why panel.
-- 293/293 passing automated tests plus 21/21 v19, 7/7 v20, 9/9 v21 and 6/6 v22 headless Chrome checks at 390, 540, 1440 and 1920 px.
+- 302/302 passing automated tests plus 21/21 v19, 7/7 v20, 9/9 v21, 6/6 v22 and 8/8 v25 headless Chrome checks at 390, 540, 1440 and 1920 px.
 - 121/121 benchmark calls passed, with **offline deterministic guardrail latency** of p50 2.2 ms and p95 5.9 ms (roughly 1–5 ms). This is local offline processing time and is distinct from live LLM/voice roundtrip latency, which the benchmark does not measure.
 - A dashboard that makes the agent's actions visible while the call is happening.
 - A local simulator that exercises the production code path, plus a full automated test suite.
@@ -145,24 +145,24 @@ Voice UX is mostly about timing and trust: short replies, one question at a time
 
 | Criterion | How NightBell addresses it |
 | --- | --- |
-| Technological Implementation | ConversationRelay WebSocket with streamed tokens, immediate barge-in handling, DTMF, live handoff via end + action callback, signature validation, LLM tool calling with two fallbacks, 293 passing automated tests, 121/121 benchmark calls passed |
+| Technological Implementation | ConversationRelay WebSocket with streamed tokens, immediate barge-in handling, DTMF, live handoff via end + action callback, signature validation, LLM tool calling with two fallbacks, 302 passing automated tests, 121/121 benchmark calls passed |
 | Design | Personalised greeting, short spoken replies, spelled-out ticket numbers, keypad shortcuts, graceful fallback when an LLM fails, polite close |
 | Potential Impact | After-hours maintenance for apartment communities and facility teams; emergencies escalated in seconds |
 | Innovation/Idea | Dispatcher that acts (dispatch + ETA) rather than answers FAQs, deterministic safety guardrail, live ops dashboard, English/Hindi |
-| Presentation | Scripted demo shows a live call, a barge-in, an escalation and the dashboard updating |
+| Presentation | Scripted demo shows a live browser voice simulation using the ConversationRelay-compatible handler, a barge-in, an escalation and the dashboard updating |
 
 ## 3-minute demo video script
 
+Until the post-4 Jan Devpost $25 Twilio credits arrive, the demo is a **live browser voice simulation using the ConversationRelay-compatible handler**. Real PSTN phone calls and the <3 min phone-call video are pending those credits.
+
 | Time | Visual | Voiceover / action |
 | --- | --- | --- |
-| 0:00–0:15 | Phone dialling the NightBell number (or simulator Start call), greeting plays | "It's 1 AM. Water is pouring from Priya's kitchen ceiling. She calls NightBell." Show the live call working in the first seconds. |
-| 0:15–0:45 | Live transcript + action log | Priya: "Water is leaking from my kitchen ceiling and it's spreading." NightBell confirms her flat, logs a ticket, dispatches Manjunath, gives ETA. Point at lookup_resident, create_ticket, dispatch_technician in the action log and the new ticket card. |
-| 0:45–1:15 | Barge-in | While NightBell is speaking, interrupt: "Wait, the kitchen lights are flickering and there's water near the switch." Show the barge-in marker, the safety guardrail flag, escalation to supervisor and security, ticket turns emergency. |
-| 1:15–1:35 | Keypad / status | Press 1 for status. NightBell reads ticket status and technician. |
-| 1:35–1:55 | Hindi + human handoff | Short Hindi request, then "Can I talk to a real person?" Show handoff. |
-| 1:55–2:25 | Architecture diagram | "Twilio ConversationRelay handles speech recognition, speech synthesis and turn-taking. Our Node server runs the dispatcher brain, calls Groq or Gemini with tools, and streams text back. A safety guardrail runs before the LLM." |
-| 2:25–2:45 | Dashboard overview | Tickets, crew, escalations, latency pill. Mention the simulator uses the same protocol. |
-| 2:45–3:00 | Close | "NightBell: the night line residents actually want to call back. Built on Twilio ConversationRelay." |
+| 0:00–0:25 | Open NightBell, click **Play scripted demo** | "It's 1 AM. Water is pouring from a resident's kitchen ceiling." Show the transcript and the first maintenance ticket appear. No long introduction. |
+| 0:25–1:05 | Mid-call wet electrical escalation | Interrupt with the wet electrical hazard ("there's water near the switch"). Show the safety guardrail lock, the ticket upgrade and the escalation. |
+| 1:05–1:40 | Technician Accept + callback | Click **Tech Accept (1)**. Show the resident callback and ETA, explicitly labelled as a simulated in-app update. |
+| 1:40–2:10 | Guardrail Lab | Open **Try to fool it**. Try a negated gas phrase, then a real hazard paraphrase such as "The ceiling is sagging with cracks and falling bits". Show the different decisions and the clause-by-clause reasoning. |
+| 2:10–2:35 | Architecture + benchmark | Briefly show the Twilio ConversationRelay architecture and the 121/121 offline deterministic benchmark (15/15 negation traps suppressed). Say the benchmark is offline deterministic testing. |
+| 2:35–3:00 | Close | "NightBell turns an after-hours maintenance call into an accountable response, while putting resident safety first." |
 
 ## Submission checklist (for Anthony)
 

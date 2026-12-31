@@ -40,21 +40,31 @@
     return "s-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 12);
   })();
   const sessionId = currentSessionId;
+  // v25: the admin token is never read from the URL. Operators keep it in sessionStorage only
+  // (e.g. sessionStorage.setItem("nightbell_admin_token", ...)); EventSource gets a single-use stream ticket.
   const adminToken = (() => {
     try {
       const params = new URLSearchParams(window.location.search);
-      const fromUrl = params.get("admin_token");
-      if (fromUrl) {
-        try { sessionStorage.setItem("nightbell_admin_token", fromUrl); } catch {}
-        return fromUrl;
+      if (params.has("admin_token")) {
+        params.delete("admin_token");
+        const q = params.toString();
+        try { history.replaceState(null, "", window.location.pathname + (q ? "?" + q : "") + window.location.hash); } catch {}
       }
       return sessionStorage.getItem("nightbell_admin_token") || "";
     } catch { return ""; }
   })();
   let sessionQuery = "?session=" + encodeURIComponent(sessionId);
-  // EventSource and the browser WebSocket cannot send Authorization headers, so only those two
-  // channels may carry ?admin_token= when watching the live Twilio default session.
-  let headerlessQuery = sessionQuery + (sessionId === "default" && adminToken ? "&admin_token=" + encodeURIComponent(adminToken) : "");
+  let headerlessQuery = sessionQuery;
+  let operatorProtected = false;
+  async function mintStreamTicket() {
+    if (!adminToken || !nativeFetch) return "";
+    try {
+      const r = await nativeFetch("/api/admin/stream-token", { method: "POST", headers: { authorization: "Bearer " + adminToken }, cache: "no-store" });
+      if (!r.ok) return "";
+      const data = await r.json();
+      return typeof data.token === "string" ? data.token : "";
+    } catch { return ""; }
+  }
   const nativeFetch = typeof window !== "undefined" && window.fetch ? window.fetch.bind(window) : null;
   if (nativeFetch) window.fetch = (input, init) => {
     const url = typeof input === "string" ? input : (input && input.url) || "";
@@ -1567,9 +1577,18 @@
   let sseConnected = false;
 
   let es = null;
-  function connectEvents() {
+  let eventsGen = 0;
+  async function connectEvents() {
+    const gen = ++eventsGen;
     if (es) { try { es.close(); } catch {} }
-    es = new EventSource("/events" + headerlessQuery);
+    let query = headerlessQuery;
+    if (currentSessionId === "default" && adminToken) {
+      const ticket = await mintStreamTicket();
+      if (gen !== eventsGen) return;
+      if (ticket) query += "&stream_token=" + encodeURIComponent(ticket);
+    }
+    if (currentSessionId === "default" && operatorProtected) return;
+    es = new EventSource("/events" + headerlessQuery + query.slice(sessionQuery.length));
     es.onopen = onEventsOpen;
     es.onerror = onEventsError;
     es.onmessage = onEventsMessage;
@@ -1580,7 +1599,14 @@
     $("conn").className = "pill on";
     void refresh();
   };
+  let ticketReconnectTimer = null;
   function onEventsError() {
+    // v25: a single-use stream ticket cannot be replayed by EventSource's automatic retry;
+    // close it and reconnect with a freshly minted ticket.
+    if (currentSessionId === "default" && adminToken && es) {
+      try { es.close(); } catch {}
+      if (!ticketReconnectTimer) ticketReconnectTimer = setTimeout(() => { ticketReconnectTimer = null; if (!operatorProtected) void connectEvents(); }, 1500);
+    }
     sseConnected = false;
     $("conn").textContent = "dashboard syncing";
     $("conn").className = "pill";
@@ -1606,7 +1632,7 @@
     if (requestedSession) currentSessionId = requestedSession;
     else currentSessionId = newSessionId();
     sessionQuery = "?session=" + encodeURIComponent(currentSessionId);
-    headerlessQuery = sessionQuery + (currentSessionId === "default" && adminToken ? "&admin_token=" + encodeURIComponent(adminToken) : "");
+    headerlessQuery = sessionQuery;
     document.body.dataset.session = currentSessionId;
     currentEpoch = null;
     seenTickets.clear();
@@ -2436,12 +2462,44 @@
     syncStage();
   }
 
+
+  // v25: an unauthenticated visit to ?session=default gets an intentional protected-mode notice,
+  // not a broken-looking "dashboard offline" screen.
+  function showOperatorProtected() {
+    operatorProtected = true;
+    if (es) { try { es.close(); } catch {} es = null; }
+    sseConnected = false;
+    document.body.dataset.protected = "true";
+    $("conn").textContent = "operator session protected";
+    $("conn").className = "pill";
+    if (document.getElementById("operatorProtected")) return;
+    const panel = document.createElement("section");
+    panel.id = "operatorProtected";
+    panel.className = "operator-protected";
+    panel.setAttribute("role", "status");
+    const h = document.createElement("h2");
+    h.textContent = "Operator Session Protected — Admin Token Required";
+    const p1 = document.createElement("p");
+    p1.textContent = "session=default is the live Twilio operations feed. It is protected by NIGHTBELL_ADMIN_TOKEN, so transcripts, tickets and acknowledgement controls are not shown to visitors.";
+    const p2 = document.createElement("p");
+    p2.textContent = "To try NightBell, open an isolated demo session. It uses the same ConversationRelay-compatible handler and keeps your test separate from live calls.";
+    const a = document.createElement("a");
+    a.id = "openIsolatedDemo";
+    a.className = "primary operator-protected-cta";
+    a.href = "/";
+    a.textContent = "Open isolated demo session";
+    panel.append(h, p1, p2, a);
+    const main = document.querySelector("main") || document.body;
+    main.prepend(panel);
+  }
+
   async function refresh() {
     const seq = ++refreshSeq;
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 5000);
     try {
       const r = await fetch("/api/state" + sessionQuery, { cache: "no-store", signal: ctrl.signal });
+      if (r.status === 401 && currentSessionId === "default") { showOperatorProtected(); return; }
       if (!r.ok) throw new Error("state unavailable");
       const s = await r.json();
       if (seq !== refreshSeq) return;
@@ -2489,7 +2547,7 @@
     // Kinetic rotating phrase (idle hero only). Text changes even when reduced motion is requested.
     const kinPhrase = document.getElementById("kinPhrase");
     if (kinPhrase) {
-      const phrases = ["live in seconds", "bilingual EN + HI", "0 false alarms across 121 offline deterministic benchmark calls"];
+      const phrases = ["live in seconds", "bilingual EN + HI", "15/15 negation traps suppressed · 121/121 offline benchmark calls"];
       const motion = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
       let idx = 0;
       let frame = 0;
@@ -2694,7 +2752,7 @@
           ? "✓ SUPPRESSED (false alarm blocked)"
           : "✓ CLEAR";
       dec.className = "lab-decision " + data.decision.toLowerCase();
-      $("labTiming").textContent = data.ms + " ms · pre-LLM";
+      $("labTiming").textContent = "Guardrail check: " + data.ms + " ms (2.2 ms p50 offline)";
       $("labMeta").textContent = "trade: " + (data.trade || "none") + " · priority: " + data.priority;
       const ul = $("labClauses");
       ul.replaceChildren();
