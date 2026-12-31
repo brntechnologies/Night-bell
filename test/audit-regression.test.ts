@@ -240,12 +240,12 @@ test("audit 1 and 2: state and simulator WebSocket carry actions and every agent
     assert.ok(mirrored.some(e => e.type === "tool" && e.name === "create_ticket"));
     assert.ok(mirrored.some(e => e.type === "escalation"));
 
-    const state: any = await (await fetch(s.url + "/api/state")).json();
+    const state: any = await (await fetch(s.url + "/api/state?session=default", { headers: { authorization: "Bearer " + (process.env.NIGHTBELL_ADMIN_TOKEN || "") } })).json();
     assert.ok(state.actions.length >= 4);
     assert.ok(state.actions.some((e: any) => e.name === "dispatch_technician"));
 
     const ctrl = new AbortController();
-    const r = await fetch(s.url + "/events", { signal: ctrl.signal });
+    const r = await fetch(s.url + "/events?session=default", { signal: ctrl.signal, headers: { authorization: "Bearer " + (process.env.NIGHTBELL_ADMIN_TOKEN || "") } });
     assert.equal(r.headers.get("cache-control"), "no-cache, no-transform");
     assert.equal(r.headers.get("x-accel-buffering"), "no");
     assert.equal(r.headers.get("connection"), "keep-alive");
@@ -329,12 +329,12 @@ test("audit 4 and 7: reset closes active calls and prevents late replies or stat
     await old.say("power trip");
     old.send({ type: "prompt", voicePrompt: "Water is leaking.", last: true });
     await started;
-    const reset = await fetch(s.url + "/api/reset", { method: "POST" });
+    const reset = await fetch(s.url + "/api/reset?session=default", { method: "POST", headers: { authorization: "Bearer " + (process.env.NIGHTBELL_ADMIN_TOKEN || "") } });
     assert.equal(reset.status, 200);
     const fresh = await connect(s, "+919800000002", "SIM-new");
     release();
     await sleep(100);
-    const state: any = await (await fetch(s.url + "/api/state")).json();
+    const state: any = await (await fetch(s.url + "/api/state?session=default", { headers: { authorization: "Bearer " + (process.env.NIGHTBELL_ADMIN_TOKEN || "") } })).json();
     assert.equal(state.tickets.length, 0);
     assert.equal(state.escalations.length, 0);
     assert.equal(state.actions.length, 0);
@@ -351,7 +351,7 @@ test("audit 4: reset clears escalations and busy technicians", async () => {
     await c.say("I can smell gas.");
     await c.say("Water is leaking.");
     assert.ok(store.tickets.length > 0);
-    await fetch(s.url + "/api/reset", { method: "POST" });
+    await fetch(s.url + "/api/reset?session=default", { method: "POST", headers: { authorization: "Bearer " + (process.env.NIGHTBELL_ADMIN_TOKEN || "") } });
     assert.deepEqual(store.tickets, []);
     assert.deepEqual(store.escalations, []);
     assert.deepEqual(bus.actions, []);

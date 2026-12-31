@@ -32,3 +32,14 @@ export function naturalNames(text: string): string {
     },
   ).replace(/\bThanks (?=(?:Priya|Rahul|Sunita|Joseph|Ananya|Manjunath|Imran|Ravi|Suresh|Kiran)\b)/g, "Thank you ");
 }
+
+/** Spoken flat numbers digit by digit so TTS does not read "B-1204" as "B minus one thousand…". */
+export function formatFlatsForSpeech(text: string): string {
+  const hindi = /[\u0900-\u097F]/.test(text);
+  const words = hindi
+    ? ["शून्य", "एक", "दो", "तीन", "चार", "पाँच", "छह", "सात", "आठ", "नौ"]
+    : DIGITS;
+  return text.replace(/\b([A-Za-z])[-\u2010-\u2015](\d{3,4})\b/g, (_m, block: string, digits: string) => {
+    return block.toUpperCase() + ", " + digits.split("").map((d) => words[Number(d)]).join(" ");
+  });
+}

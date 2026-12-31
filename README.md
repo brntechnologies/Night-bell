@@ -1,5 +1,9 @@
 # NightBell
 
+**At 1 AM in a Bengaluru apartment, a sink leak should not become a guessing game.**
+
+Priya calls about water under the kitchen sink. Mid-call she says there are sparks near the switchboard. NightBell's deterministic safety guardrail catches that electrical hazard in about 2.2 ms, before the language model replies, upgrades the ticket, and alerts the on-shift electrician. In the scripted demo, Imran presses 1 to accept, and Priya gets a closed-loop ETA update. That resident callback is a simulated in-app update, not a PSTN call or SMS.
+
 **An after-hours voice dispatcher for apartment communities, built on Twilio ConversationRelay.**
 
 Residents call one number at night when something breaks: a ceiling leak, a power trip, a jammed lock, a gas smell. NightBell recognises the caller, understands the problem in natural speech (English and Hindi/Hinglish; other languages such as Kannada or Tamil are not supported yet), logs a ticket, dispatches the right on-shift technician with an ETA, and escalates life-safety issues to the night supervisor. A live operations dashboard shows the transcript, every tool call, tickets, crew status and escalations as they happen.
@@ -7,6 +11,14 @@ Residents call one number at night when something breaks: a ceiling leak, a powe
 Built for the **Twilio Voice AI Hackathon** (Track 1: The Voice AI Agent).
 
 **Live demo:** https://nightbell.brn.co.in · **Source:** https://github.com/brntechnologies/Night-bell
+
+**Quick start:** `git clone https://github.com/brntechnologies/Night-bell.git && cd Night-bell && npm install && npm start`
+
+## Why NightBell Wins
+
+- A deterministic safety guardrail screens every utterance before the LLM replies. On the offline deterministic benchmark, emergency recall is 39/39 and negation suppression is 15/15.
+- Residents can report a problem by voice in English or Hindi/Hinglish, with no app required.
+- Dispatch closes the loop: the technician accepts, declines, or times out on the keypad, and the scripted demo shows a simulated in-app resident ETA update.
 
 ## Try it in one command (no Twilio account, no API keys needed)
 
@@ -16,7 +28,7 @@ Requires Node.js 22.6+ (developed on Node 24).
 npm install && npm start
 ~~~
 
-Each dashboard normally uses its own isolated session. Open **https://nightbell.brn.co.in/?session=default** (or add `?session=default` locally) to watch real Twilio phone calls live; `?session=<id>` opens a specific dashboard session.
+Each dashboard normally uses its own isolated session. Open **https://nightbell.brn.co.in/?session=default** (or add `?session=default` locally) to watch real Twilio phone calls live; `?session=<id>` opens a specific dashboard session. The shared live session is also used when `?session=` is omitted, empty, or invalid. Those requests return 401 unless `NIGHTBELL_ADMIN_TOKEN` is supplied. Prefer `Authorization: Bearer <token>` or `X-Admin-Token`. `?admin_token=` is accepted only for `GET /events` (browser `EventSource` cannot send headers) and the `/sim` WebSocket (browser WebSocket cannot send headers). Mutating POST routes ignore `?admin_token=`.
 
 Open **http://localhost:8080** and click **Start live call**, or click **Play scripted demo**. A live call automatically speaks the greeting and then listens continuously, in English or Hindi. NightBell stops listening while it thinks and speaks, and resumes after each reply. Use **Mute mic / Unmute mic**, type into the text box, tap the quick-phrase chips, press the keypad buttons, or click **Interrupt agent** to barge in. If the microphone is unavailable, spoken replies and typing continue to work. The scripted demo never opens the microphone. If GROQ_API_KEY or GEMINI_API_KEY is set in the environment, NightBell uses that LLM; otherwise it runs a built-in offline dispatcher, so the demo always works.
 
@@ -31,6 +43,32 @@ Run the tests:
 ~~~bash
 npm test
 ~~~
+
+
+## Why NightBell vs. MyGate / NoBrokerHood
+
+This comparison sticks to structural differences. It does not claim prices, response hours, pilots, or customer counts for any product.
+
+| | Typical apartment apps such as MyGate / NoBrokerHood | NightBell |
+| --- | --- | --- |
+| How a resident reports a problem | App form or helpdesk ticket | Phone or browser voice call, no app required |
+| Language | Depends on the app UI | Spoken English and Hindi/Hinglish |
+| Life-safety triage | Ticket workflow after the report is filed | Deterministic guardrail runs before the LLM replies |
+| Technician close-the-loop | Status inside the app | Technician keypad Accept / Decline, then a resident update |
+| Night operations view | App dashboard for staff | Live transcript, tool log, tickets, crew and escalations |
+
+## Controlled A/B guardrail lift
+
+Inspired by NVIDIA SkillEvaluator's Tier 3 idea of comparing behaviour with and without a control, this section contrasts **raw LLM-only handling** with **NightBell's pre-LLM deterministic safety guardrail**. The numbers below are from `npm run benchmark`: 121 scripted calls through the offline deterministic engine, not live LLM turns.
+
+| Case type | Raw LLM-only risk | NightBell pre-LLM guardrail | Offline benchmark |
+| --- | --- | --- | --- |
+| Negated traps ("there is no gas smell") | A model may treat the hazard word as an emergency | Clause-level negation suppresses the false alarm | False-alarm suppression 15/15 |
+| Mid-call escalation (leak, then sparks near water) | A model may stay on the original plumbing ticket | Guardrail upgrades the same call to an electrical emergency | Emergency recall 39/39 |
+| Crisis phrases | A model may open a maintenance ticket | Supportive helpline reply, no maintenance ticket | Covered by unit tests, not a separate benchmark column |
+| Generic chat | A model may invent a ticket | No fake ticket on generic chat | 18/18 |
+
+Overall offline deterministic benchmark: **121/121** calls passed. Guardrail latency p50 **2.2 ms**, p95 **5.9 ms**. Say **0 false alarms across 121 offline deterministic benchmark calls** — this is not a claim about live LLM or phone-call traffic.
 
 ## Community knowledge
 
@@ -155,7 +193,7 @@ The roughly 1–5 ms figures are **offline deterministic guardrail latency**: lo
 | Routine and urgent maintenance | 32 | Ticket and trade routing accuracy (checks) | 41/41 (100%) |
 | Generic chat and knowledge FAQs | 18 | Calls passed | 18/18 (100%) |
 | Closed-loop dispatch and keypad | 17 | Escalation and callback pass rate | 17/17 (100%) |
-| All turns | 129 turns | Offline deterministic guardrail latency p50 / p95 | 2.4 ms / 6.3 ms |
+| All turns | 129 turns | Offline deterministic guardrail latency p50 / p95 | 2.2 ms / 5.9 ms |
 
 Overall: 121/121 calls passed.
 
@@ -182,11 +220,11 @@ test/           node:test suites
 
 ## Tests
 
-npm test runs 283 tests (283/283 passing in v21) covering the voice webhook and TwiML, the completion/handoff callback, signature validation, the ConversationRelay protocol (setup, prompt, partial prompts, interrupt, DTMF, error/info, malformed frames), tool calls, LLM tool-calling with a scripted fake model, provider fallback, safety escalation, spoken flat numbers, edge cases, and the simulator voice (POST /api/tts provider order, Sarvam request shape, fallbacks, caching, validation, and the ConversationRelay Indian voices).
+npm test runs 293 tests (293/293 passing in v23) covering the voice webhook and TwiML, the completion/handoff callback, signature validation, the ConversationRelay protocol (setup, prompt, partial prompts, interrupt, DTMF, error/info, malformed frames), tool calls, LLM tool-calling with a scripted fake model, provider fallback, safety escalation, spoken flat numbers, edge cases, and the simulator voice (POST /api/tts provider order, Sarvam request shape, fallbacks, caching, validation, and the ConversationRelay Indian voices).
 
 Run the v19 headless Chrome layout and interaction checks with `node --disable-warning=ExperimentalWarning scripts/v19-browser-verify.mjs`. All 21/21 checks passed at 390×844, 540×900, 1440×900 and 1920×1080, including authorised live Twilio viewing through `?session=default` (unauthenticated requests to that session return 401).
 
-Run the v20 checks with `node --disable-warning=ExperimentalWarning scripts/v20-browser-verify.mjs` (7/7) and the v21 checks with `node --disable-warning=ExperimentalWarning scripts/v21-browser-verify.mjs` (9/9 at 390, 540, 1440 and 1920 px).
+Run the v20 checks with `node --disable-warning=ExperimentalWarning scripts/v20-browser-verify.mjs` (7/7) and the v21 checks with `node --disable-warning=ExperimentalWarning scripts/v21-browser-verify.mjs` (9/9 at 390, 540, 1440 and 1920 px). Run the v22 checks with `node --disable-warning=ExperimentalWarning scripts/v22-browser-verify.mjs` (6/6).
 
 ## Demo data
 

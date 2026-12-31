@@ -51,7 +51,20 @@
       return sessionStorage.getItem("nightbell_admin_token") || "";
     } catch { return ""; }
   })();
-  let sessionQuery = "?session=" + encodeURIComponent(sessionId) + (sessionId === "default" && adminToken ? "&admin_token=" + encodeURIComponent(adminToken) : "");
+  let sessionQuery = "?session=" + encodeURIComponent(sessionId);
+  // EventSource and the browser WebSocket cannot send Authorization headers, so only those two
+  // channels may carry ?admin_token= when watching the live Twilio default session.
+  let headerlessQuery = sessionQuery + (sessionId === "default" && adminToken ? "&admin_token=" + encodeURIComponent(adminToken) : "");
+  const nativeFetch = typeof window !== "undefined" && window.fetch ? window.fetch.bind(window) : null;
+  if (nativeFetch) window.fetch = (input, init) => {
+    const url = typeof input === "string" ? input : (input && input.url) || "";
+    if (adminToken && document.body.dataset.session === "default" && typeof url === "string" && url.startsWith("/api/")) {
+      const headers = new Headers((init && init.headers) || (typeof Request !== "undefined" && input instanceof Request ? input.headers : undefined));
+      if (!headers.has("authorization") && !headers.has("x-admin-token")) headers.set("authorization", "Bearer " + adminToken);
+      init = { ...(init || {}), headers };
+    }
+    return nativeFetch(input, init);
+  };
   document.body.dataset.session = sessionId;
   let endReason = "";
   let latencyShownForCall = null;
@@ -534,7 +547,7 @@
     const timer = setTimeout(() => ctrl.abort(), 7000);
     return (async () => {
       try {
-        const r = await fetch("/api/tts", {
+        const r = await fetch("/api/tts" + sessionQuery, {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({ text: speechText(text), lang: langOf(text), voice }),
@@ -752,7 +765,7 @@
       const finish = (ok) => { if (!settled) { settled = true; clearTimeout(openTimer); resolve(ok); } };
       const current = () => gen === callGen && ws === socket;
       try {
-        socket = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/sim" + sessionQuery);
+        socket = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/sim" + headerlessQuery);
       } catch {
         clearPending();
         setCallUi(false);
@@ -1074,7 +1087,7 @@
     document.body.dataset.bargeIn = "interrupted";
     if (!ws || ws.readyState !== WebSocket.OPEN) { updateAgentStatus(); return; }
     // If the server is still generating a reply, allow it to finish: only stop playback.
-    ws.send(JSON.stringify({ type: "interrupt", utteranceUntilInterrupt: "", durationUntilInterruptMs: 0, playbackOnly: true, local: true }));
+    ws.send(JSON.stringify({ type: "interrupt", utteranceUntilInterrupt: "", durationUntilInterruptMs: 0, local: true }));
     if (!silent) addSys("✋ Barge-in — listening…");
     updateAgentStatus();
   }
@@ -1556,7 +1569,7 @@
   let es = null;
   function connectEvents() {
     if (es) { try { es.close(); } catch {} }
-    es = new EventSource("/events" + sessionQuery);
+    es = new EventSource("/events" + headerlessQuery);
     es.onopen = onEventsOpen;
     es.onerror = onEventsError;
     es.onmessage = onEventsMessage;
@@ -1592,7 +1605,8 @@
   function beginFreshCallSession() {
     if (requestedSession) currentSessionId = requestedSession;
     else currentSessionId = newSessionId();
-    sessionQuery = "?session=" + encodeURIComponent(currentSessionId) + (currentSessionId === "default" && adminToken ? "&admin_token=" + encodeURIComponent(adminToken) : "");
+    sessionQuery = "?session=" + encodeURIComponent(currentSessionId);
+    headerlessQuery = sessionQuery + (currentSessionId === "default" && adminToken ? "&admin_token=" + encodeURIComponent(adminToken) : "");
     document.body.dataset.session = currentSessionId;
     currentEpoch = null;
     seenTickets.clear();
@@ -2475,7 +2489,7 @@
     // Kinetic rotating phrase (idle hero only). Text changes even when reduced motion is requested.
     const kinPhrase = document.getElementById("kinPhrase");
     if (kinPhrase) {
-      const phrases = ["live in seconds", "bilingual EN + HI", "0 false alarms across 121 benchmark calls"];
+      const phrases = ["live in seconds", "bilingual EN + HI", "0 false alarms across 121 offline deterministic benchmark calls"];
       const motion = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
       let idx = 0;
       let frame = 0;
@@ -2687,7 +2701,10 @@
       for (const c of (data.analysis && data.analysis.clauses) || []) {
         ul.appendChild(whyClause(c, false));
       }
-      $("labSummary").textContent = (data.analysis && data.analysis.summary) || "";
+      const summary = (data.analysis && data.analysis.summary) || "";
+      $("labSummary").textContent = data.activeCallLocked
+        ? (summary ? summary + " · " : "") + "Lab runs stateless — your active call remains EMERGENCY_LOCKED"
+        : summary;
     } catch { /* ignore network hiccup */ }
   }
 

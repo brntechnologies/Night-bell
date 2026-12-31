@@ -225,6 +225,7 @@
       <form id="say" class="say">
         <input id="utterance" autocomplete="off" placeholder="Type what the caller says…" disabled />
         <button type="submit" class="primary" disabled id="sendBtn">Send</button>
+        <span class="enter-hint" aria-hidden="true">Press Enter to send</span>
         <span id="queueBadge" class="queue-badge" role="status" aria-live="polite" hidden></span>
       </form>
       <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
@@ -313,7 +314,7 @@
   <span>Supported languages: English and Hindi/Hinglish</span>
   <a href="https://github.com/brntechnologies/Night-bell" target="_blank" rel="noopener noreferrer">GitHub: brntechnologies/Night-bell</a>
   <span>Simulated in-app resident callback · Live Twilio PSTN calls pending post-4 Jan hackathon credits</span>
-  <span>Deterministic safety guardrail · 0 false alarms across 121 benchmark calls</span>
+  <span>Deterministic safety guardrail · 0 false alarms across 121 offline deterministic benchmark calls</span>
 </footer>
 <script src="/app.js?v=19"></script>
 </body>

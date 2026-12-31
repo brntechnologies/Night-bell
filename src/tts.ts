@@ -1,4 +1,4 @@
-import { formatTicketsForSpeech, naturalNames } from "./speech.ts";
+import { formatFlatsForSpeech, formatTicketsForSpeech, naturalNames } from "./speech.ts";
 // NightBell natural Indian voice (simulator TTS).
 //
 // Voice choices follow Genie Payil's approved "Zero-Rupee Native Indian Multi-Voice" standard (24 Dec 2026):
@@ -92,7 +92,7 @@ export function cleanTtsText(text: string): string {
     .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, " ")
     .replace(/\s+/g, " ")
     .trim();
-  return formatTicketsForSpeech(naturalNames(clean));
+  return formatFlatsForSpeech(formatTicketsForSpeech(naturalNames(clean)));
 }
 
 function envVoiceOption(env: NodeJS.ProcessEnv): VoiceOption | undefined {

@@ -186,7 +186,10 @@ test("v21 ?session=default returns 401 without a valid admin token", async () =>
     const ok = await fetch(srv.url + "/api/state?session=default", { headers: { authorization: "Bearer v21-admin" } });
     assert.equal(ok.status, 200);
     const viaQuery = await fetch(srv.url + "/api/state?session=default&admin_token=v21-admin");
-    assert.equal(viaQuery.status, 200);
+    assert.equal(viaQuery.status, 401);
+    const eventsQuery = await fetch(srv.url + "/events?session=default&admin_token=v21-admin", { signal: AbortSignal.timeout(2000) });
+    assert.equal(eventsQuery.status, 200);
+    await eventsQuery.body?.cancel();
     const sim = await fetch(srv.url + "/api/state?session=sim-judge");
     assert.equal(sim.status, 200);
   } finally {

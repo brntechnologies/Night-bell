@@ -107,7 +107,7 @@ test("golden sessions: ?session=a and ?session=b are isolated, default API still
     await a.say("Yes, please log it");
     const sa = await (await fetch(srv.url + "/api/state?session=judge-a")).json();
     const sb = await (await fetch(srv.url + "/api/state?session=judge-b")).json();
-    const sd = await (await fetch(srv.url + "/api/state")).json();
+    const sd = await (await fetch(srv.url + "/api/state?session=default", { headers: { authorization: "Bearer " + (process.env.NIGHTBELL_ADMIN_TOKEN || "") } })).json();
     assert.equal(sa.tickets.length, 1);
     assert.equal(sa.tickets[0].flat, "B-1204");
     assert.equal(sb.tickets.length, 0);
@@ -133,7 +133,7 @@ test("golden sessions: ?session=a and ?session=b are isolated, default API still
     await sleep(80);
     await tw.say("Water is leaking from the kitchen ceiling.");
     await tw.say("Yes, please log it");
-    assert.equal((await (await fetch(srv.url + "/api/state")).json()).tickets.length, 1);
+    assert.equal((await (await fetch(srv.url + "/api/state?session=default", { headers: { authorization: "Bearer " + (process.env.NIGHTBELL_ADMIN_TOKEN || "") } })).json()).tickets.length, 1);
     assert.equal(store.tickets.length, 1);
     assert.equal((await (await fetch(srv.url + "/api/state?session=judge-b")).json()).tickets.length, 1);
     a.close(); b.close(); tw.close();
@@ -181,7 +181,7 @@ test("golden verification: unknown caller lockout asks for name + flat confirmat
 test("golden client: session id, ended handoff, chip guard, interrupt and show-all wiring exist", () => {
   const js = fs.readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
   assert.match(js, /const sessionId = /);
-  for (const path of ["/sim", "/events", "/api/state", "/api/reset"]) assert.ok(js.includes(path + '" + sessionQuery') || js.includes(path + '" + sessionQuery') || js.includes(path + "\" + sessionQuery"), path);
+  for (const path of ["/sim", "/events", "/api/state", "/api/reset"]) assert.ok(js.includes(path + '" + sessionQuery') || js.includes(path + '" + headerlessQuery') || js.includes(path + '" + sessionQuery') || js.includes(path + '" + headerlessQuery') || js.includes(path + "\" + sessionQuery"), path);
   assert.match(js, /endCallNow\(handoff \? "handoff" : "completed"\)/);
   assert.match(js, /Transferred to night supervisor/);
   assert.match(js, /isStatusOrGoodbyeChip/);

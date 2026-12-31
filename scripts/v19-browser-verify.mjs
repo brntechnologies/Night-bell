@@ -102,8 +102,8 @@ async function submitText(text) {
   await sleep(300);
   return evalJs("[...document.querySelectorAll('#transcript .msg.agent')].pop().textContent");
 }
-const stateNow = () => evalJs("fetch('/api/state?session=' + document.body.dataset.session + (document.body.dataset.session === 'default' ? '&admin_token=v19-browser-admin' : ''), {cache:'no-store'}).then(r => r.json())");
-const analyze = (text) => evalJs("fetch('/api/safety/analyze?session=' + document.body.dataset.session, {method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({text: " + JSON.stringify(text) + "})}).then(r => r.json())");
+const stateNow = () => evalJs("fetch('/api/state?session=' + document.body.dataset.session, {cache:'no-store', headers: document.body.dataset.session === 'default' ? {authorization:'Bearer v19-browser-admin'} : {}}).then(r => r.json())");
+const analyze = (text) => evalJs("fetch('/api/safety/analyze?session=' + document.body.dataset.session, {method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({text: " + JSON.stringify(text) + ", includeSessionLock: true})}).then(r => r.json())");
 
 let passed = 0;
 const pass = (label) => { passed++; console.log("PASS:", label); };

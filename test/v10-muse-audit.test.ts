@@ -167,7 +167,7 @@ test("v10 9+ #10: /api/safety/analyze Judge Mode endpoint inspects adversarial u
   const addr = srv.address() as { port: number };
   const baseUrl = `http://127.0.0.1:${addr.port}`;
   try {
-    const r1 = await fetch(baseUrl + "/api/safety/analyze", {
+    const r1 = await fetch(baseUrl + "/api/safety/analyze?session=test-http", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ text: "Gas ki badboo nahi hai, bas bathroom mein paani leak ho raha hai." }),
@@ -177,7 +177,7 @@ test("v10 9+ #10: /api/safety/analyze Judge Mode endpoint inspects adversarial u
     assert.equal(j1.decision, "SUPPRESSED");
     assert.ok(j1.ms < 50);
 
-    const r2 = await fetch(baseUrl + "/api/safety/analyze", {
+    const r2 = await fetch(baseUrl + "/api/safety/analyze?session=test-http", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ text: "No water leak, but I smell gas near the stove!" }),

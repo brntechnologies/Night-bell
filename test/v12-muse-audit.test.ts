@@ -17,7 +17,7 @@ const DRIP = "My kitchen tap drips once in a while. Is that urgent or can it wai
 const PLURAL_SPARKS = "Switchboard se chingariyaan ud rahi hain, aag nahi hai";
 
 async function decision(url: string, text: string) {
-  const r = await fetch(url + "/api/safety/analyze", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text }) });
+  const r = await fetch(url + "/api/safety/analyze?session=test-http", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text }) });
   return r.json() as Promise<any>;
 }
 

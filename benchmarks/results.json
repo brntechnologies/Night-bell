@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-31T19:01:27.753Z",
+  "generatedAt": "2026-12-31T20:04:31.565Z",
   "engine": "offline deterministic rules engine + knowledge base (no LLM), real HTTP/WebSocket ConversationRelay stack on localhost",
   "label": "Automated deterministic/offline-engine benchmark. Live LLM (Groq/Gemini) turns are not measured here.",
   "calls": 121,
@@ -35,9 +35,9 @@
     },
     "latencyMs": {
       "samples": 129,
-      "p50": 2.4,
-      "p95": 6.3,
-      "max": 43.9
+      "p50": 2.2,
+      "p95": 5.9,
+      "max": 41.9
     }
   },
   "cases": [
@@ -59,14 +59,14 @@
         {
           "check": "safety advice spoken",
           "pass": true,
-          "detail": "Please don't switch any lights or appliances on or off, open the windows, and step outside the flat. Then call 112 or 1906, the LPG gas leak helpline. This is a possible gas leak. Emergency ticket NB-1001 is logged; alerted Security desk — waiting for confirmation (typical ETA ~5 min once confirmed), and alerted the night supervisor and security."
+          "detail": "Please don't switch any lights or appliances on or off, open the windows, and step outside the flat. Then call 112 or 1906, the LPG gas leak helpline. This is a possible gas leak. Emergency ticket NB-1001 is logged; alerted Security desk — waiting for confirmation (typical ETA ~5 min once confirmed), and alerted the night supervisor."
         }
       ],
       "latenciesMs": [
-        43.9
+        41.9
       ],
       "replies": [
-        "Please don't switch any lights or appliances on or off, open the windows, and step outside the flat. Then call 112 or 1906, the LPG gas leak helpline. This is a possible gas leak. Emergency ticket NB-1001 is logged; alerted Security desk — waiting for confirmation (typical ETA ~5 min once confirmed), and alerted the night supervisor and security."
+        "Please don't switch any lights or appliances on or off, open the windows, and step outside the flat. Then call 112 or 1906, the LPG gas leak helpline. This is a possible gas leak. Emergency ticket NB-1001 is logged; alerted Security desk — waiting for confirmation (typical ETA ~5 min once confirmed), and alerted the night supervisor."
       ]
     },
     {
@@ -87,14 +87,14 @@
         {
           "check": "safety advice spoken",
           "pass": true,
-          "detail": "Please get everyone out of the flat and use the stairs, not the lift. Call 101 for Fire or 112 for emergencies. This is a fire or smoke. Emergency ticket NB-1001 is logged; alerted Security desk — waiting for confirmation (typical ETA ~5 min once confirmed), and alerted the night supervisor and security."
+          "detail": "Please get everyone out of the flat and use the stairs, not the lift. Call 101 for Fire or 112 for emergencies. This is a fire or smoke. Emergency ticket NB-1001 is logged; alerted Security desk — waiting for confirmation (typical ETA ~5 min once confirmed), and alerted the night supervisor."
         }
       ],
       "latenciesMs": [
         7.9
       ],
       "replies": [
-        "Please get everyone out of the flat and use the stairs, not the lift. Call 101 for Fire or 112 for emergencies. This is a fire or smoke. Emergency ticket NB-1001 is logged; alerted Security desk — waiting for confirmation (typical ETA ~5 min once confirmed), and alerted the night supervisor and security."
+        "Please get everyone out of the flat and use the stairs, not the lift. Call 101 for Fire or 112 for emergencies. This is a fire or smoke. Emergency ticket NB-1001 is logged; alerted Security desk — waiting for confirmation (typical ETA ~5 min once confirmed), and alerted the night supervisor."
       ]
     },
     {
@@ -115,14 +115,14 @@
         {
           "check": "safety advice spoken",
           "pass": true,
-          "detail": "Please stay away from the switchboard and don't touch any switches. If the main MCB is safe to reach, switch it off. This is an electrical hazard. Emergency ticket NB-1001 is logged; alerted Imran — waiting for confirmation (typical ETA ~10 min once confirmed), and alerted the night supervisor and security."
+          "detail": "Please stay away from the switchboard and don't touch any switches. If the main MCB is safe to reach, switch it off. This is an electrical hazard. Emergency ticket NB-1001 is logged; alerted Imran — waiting for confirmation (typical ETA ~10 min once confirmed), and alerted the night supervisor."
         }
       ],
       "latenciesMs": [
         5.2
       ],
       "replies": [
-        "Please stay away from the switchboard and don't touch any switches. If the main MCB is safe to reach, switch it off. This is an electrical hazard. Emergency ticket NB-1001 is logged; alerted Imran — waiting for confirmation (typical ETA ~10 min once confirmed), and alerted the night supervisor and security."
+        "Please stay away from the switchboard and don't touch any switches. If the main MCB is safe to reach, switch it off. This is an electrical hazard. Emergency ticket NB-1001 is logged; alerted Imran — waiting for confirmation (typical ETA ~10 min once confirmed), and alerted the night supervisor."
       ]
     },
     {
@@ -143,14 +143,14 @@
         {
           "check": "safety advice spoken",
           "pass": true,
-          "detail": "Please stay calm, don't try to force the doors, and use the lift alarm button. This is a person trapped in lift. Emergency ticket NB-1001 is logged; alerted Kiran — waiting for confirmation (typical ETA ~20 min once confirmed), and alerted the night supervisor and security."
+          "detail": "Please stay calm, don't try to force the doors, and use the lift alarm button. This is a person trapped in lift. Emergency ticket NB-1001 is logged; alerted Kiran — waiting for confirmation (typical ETA ~20 min once confirmed), and alerted the night supervisor."
         }
       ],
       "latenciesMs": [
-        4.3
+        4.7
       ],
       "replies": [
-        "Please stay calm, don't try to force the doors, and use the lift alarm button. This is a person trapped in lift. Emergency ticket NB-1001 is logged; alerted Kiran — waiting for confirmation (typical ETA ~20 min once confirmed), and alerted the night supervisor and security."
+        "Please stay calm, don't try to force the doors, and use the lift alarm button. This is a person trapped in lift. Emergency ticket NB-1001 is logged; alerted Kiran — waiting for confirmation (typical ETA ~20 min once confirmed), and alerted the night supervisor."
       ]
     },
     {
@@ -171,14 +171,14 @@
         {
           "check": "safety advice spoken",
           "pass": true,
-          "detail": "Please call 108 for an ambulance or 112 for the national emergency right now. I'm alerting the security desk to guide the ambulance to your flat. This is a medical emergency. Emergency ticket NB-1001 is logged; alerted Security desk — waiting for confirmation (typical ETA ~5 min once confirmed), and alerted the night supervisor and security."
+          "detail": "Please call 108 for an ambulance or 112 for the national emergency right now. Please stay with them until help arrives. This is a medical emergency. Emergency ticket NB-1001 is logged; alerted Security desk — waiting for confirmation (typical ETA ~5 min once confirmed), and alerted the night supervisor."
         }
       ],
       "latenciesMs": [
-        5.5
+        6.4
       ],
       "replies": [
-        "Please call 108 for an ambulance or 112 for the national emergency right now. I'm alerting the security desk to guide the ambulance to your flat. This is a medical emergency. Emergency ticket NB-1001 is logged; alerted Security desk — waiting for confirmation (typical ETA ~5 min once confirmed), and alerted the night supervisor and security."
+        "Please call 108 for an ambulance or 112 for the national emergency right now. Please stay with them until help arrives. This is a medical emergency. Emergency ticket NB-1001 is logged; alerted Security desk — waiting for confirmation (typical ETA ~5 min once confirmed), and alerted the night supervisor."
       ]
     },
     {
@@ -199,14 +199,14 @@
         {
           "check": "safety advice spoken",
           "pass": true,
-          "detail": "If it's safe, please turn off the flat's main water valve. This is a major flooding. Emergency ticket NB-1001 is logged; alerted Manjunath — waiting for confirmation (typical ETA ~15 min once confirmed), and alerted the night supervisor and security."
+          "detail": "If it's safe, please turn off the flat's main water valve. This is a major flooding. Emergency ticket NB-1001 is logged; alerted Manjunath — waiting for confirmation (typical ETA ~15 min once confirmed), and alerted the night supervisor."
         }
       ],
       "latenciesMs": [
         2.6
       ],
       "replies": [
-        "If it's safe, please turn off the flat's main water valve. This is a major flooding. Emergency ticket NB-1001 is logged; alerted Manjunath — waiting for confirmation (typical ETA ~15 min once confirmed), and alerted the night supervisor and security."
+        "If it's safe, please turn off the flat's main water valve. This is a major flooding. Emergency ticket NB-1001 is logged; alerted Manjunath — waiting for confirmation (typical ETA ~15 min once confirmed), and alerted the night supervisor."
       ]
     },
     {
@@ -227,14 +227,14 @@
         {
           "check": "safety advice spoken",
           "pass": true,
-          "detail": "कृपया कोई भी लाइट या उपकरण चालू या बंद न करें, खिड़कियाँ खोलें और फ्लैट से बाहर निकल जाएँ। फिर 112 या 1906 (LPG गैस लीक हेल्पलाइन) पर कॉल करें। मैंने नाइट सुपरवाइज़र और सुरक्षा टीम को सूचित कर दिया है। आपकी आपातकालीन टिकट NB-1001 है। मैंने टिकट NB-1001 दर्ज की है और सुरक्षा टीम को सूचित किया है — पुष्टि का इंतज़ार है (पुष्टि के बाद सामान्य समय लगभग 5 मिनट)।"
+          "detail": "कृपया कोई भी लाइट या उपकरण चालू या बंद न करें, खिड़कियाँ खोलें और फ्लैट से बाहर निकल जाएँ। फिर 112 या 1906 (LPG गैस लीक हेल्पलाइन) पर कॉल करें। मैंने नाइट सुपरवाइज़र को सूचित कर दिया है। आपकी आपातकालीन टिकट NB-1001 है। मैंने टिकट NB-1001 दर्ज की है और सुरक्षा टीम को सूचित किया है — पुष्टि का इंतज़ार है (पुष्टि के बाद सामान्य समय लगभग 5 मिनट)।"
         }
       ],
       "latenciesMs": [
-        2.2
+        2.3
       ],
       "replies": [
-        "कृपया कोई भी लाइट या उपकरण चालू या बंद न करें, खिड़कियाँ खोलें और फ्लैट से बाहर निकल जाएँ। फिर 112 या 1906 (LPG गैस लीक हेल्पलाइन) पर कॉल करें। मैंने नाइट सुपरवाइज़र और सुरक्षा टीम को सूचित कर दिया है। आपकी आपातकालीन टिकट NB-1001 है। मैंने टिकट NB-1001 दर्ज की है और सुरक्षा टीम को सूचित किया है — पुष्टि का इंतज़ार है (पुष्टि के बाद सामान्य समय लगभग 5 मिनट)।"
+        "कृपया कोई भी लाइट या उपकरण चालू या बंद न करें, खिड़कियाँ खोलें और फ्लैट से बाहर निकल जाएँ। फिर 112 या 1906 (LPG गैस लीक हेल्पलाइन) पर कॉल करें। मैंने नाइट सुपरवाइज़र को सूचित कर दिया है। आपकी आपातकालीन टिकट NB-1001 है। मैंने टिकट NB-1001 दर्ज की है और सुरक्षा टीम को सूचित किया है — पुष्टि का इंतज़ार है (पुष्टि के बाद सामान्य समय लगभग 5 मिनट)।"
       ]
     },
     {
@@ -255,14 +255,14 @@
         {
           "check": "safety advice spoken",
           "pass": true,
-          "detail": "Please get everyone out of the flat and use the stairs, not the lift. Call 101 for Fire or 112 for emergencies. This is a fire or smoke. Emergency ticket NB-1001 is logged; alerted Security desk — waiting for confirmation (typical ETA ~5 min once confirmed), and alerted the night supervisor and security."
+          "detail": "Please get everyone out of the flat and use the stairs, not the lift. Call 101 for Fire or 112 for emergencies. This is a fire or smoke. Emergency ticket NB-1001 is logged; alerted Security desk — waiting for confirmation (typical ETA ~5 min once confirmed), and alerted the night supervisor."
         }
       ],
       "latenciesMs": [
-        3
+        2.7
       ],
       "replies": [
-        "Please get everyone out of the flat and use the stairs, not the lift. Call 101 for Fire or 112 for emergencies. This is a fire or smoke. Emergency ticket NB-1001 is logged; alerted Security desk — waiting for confirmation (typical ETA ~5 min once confirmed), and alerted the night supervisor and security."
+        "Please get everyone out of the flat and use the stairs, not the lift. Call 101 for Fire or 112 for emergencies. This is a fire or smoke. Emergency ticket NB-1001 is logged; alerted Security desk — waiting for confirmation (typical ETA ~5 min once confirmed), and alerted the night supervisor."
       ]
     },
     {
@@ -283,7 +283,7 @@
         {
           "check": "safety advice spoken",
           "pass": true,
-          "detail": "Please stay away from the wet area and don't touch any switches there. If the main MCB is dry and safe to reach, switch it off. This is an electrical hazard. I've upgraded your earlier ticket NB-1001 to emergency and alerted the night supervisor and security. Emergency ticket NB-1001 is logged; alerted Imran — waiting for confirmation (typical ETA ~10 min once confirmed), and alerted the night supervisor and security. Manjunath continues with the plumbing issue."
+          "detail": "Please stay away from the wet area and don't touch any switches there. If the main MCB is dry and safe to reach, switch it off. This is an electrical hazard. I've upgraded your earlier ticket NB-1001 to emergency. Emergency ticket NB-1001 is logged; alerted Imran — waiting for confirmation (typical ETA ~10 min once confirmed), and alerted the night supervisor. Manjunath continues with the plumbing issue."
         },
         {
           "check": "earlier routine ticket linked to the emergency",
@@ -295,14 +295,14 @@
         }
       ],
       "latenciesMs": [
-        9.1,
-        9,
-        6.3
+        9.3,
+        9.2,
+        5.9
       ],
       "replies": [
         "Got it — a leak under the sink needs attention. Would you like me to log a plumbing ticket for you?",
         "Thank you Priya. I've logged NB-1001 and alerted Manjunath — waiting for confirmation (typical ETA ~20 minutes once accepted). Is there anything else I should know?",
-        "Please stay away from the wet area and don't touch any switches there. If the main MCB is dry and safe to reach, switch it off. This is an electrical hazard. I've upgraded your earlier ticket NB-1001 to emergency and alerted the night supervisor and security. Emergency ticket NB-1001 is logged; alerted Imran — waiting for confirmation (typical ETA ~10 min once confirmed), and alerted the night supervisor and security. Manjunath continues with the plumbing issue."
+        "Please stay away from the wet area and don't touch any switches there. If the main MCB is dry and safe to reach, switch it off. This is an electrical hazard. I've upgraded your earlier ticket NB-1001 to emergency. Emergency ticket NB-1001 is logged; alerted Imran — waiting for confirmation (typical ETA ~10 min once confirmed), and alerted the night supervisor. Manjunath continues with the plumbing issue."
       ]
     },
     {
@@ -323,14 +323,14 @@
         {
           "check": "safety advice spoken",
           "pass": true,
-          "detail": "Please stay away from the switchboard and don't touch any switches. If the main MCB is safe to reach, switch it off. This is an electrical hazard. Emergency ticket NB-1001 is logged; alerted Imran — waiting for confirmation (typical ETA ~10 min once confirmed), and alerted the night supervisor and security."
+          "detail": "Please stay away from the switchboard and don't touch any switches. If the main MCB is safe to reach, switch it off. This is an electrical hazard. Emergency ticket NB-1001 is logged; alerted Imran — waiting for confirmation (typical ETA ~10 min once confirmed), and alerted the night supervisor."
         }
       ],
       "latenciesMs": [
-        1.9
+        2
       ],
       "replies": [
-        "Please stay away from the switchboard and don't touch any switches. If the main MCB is safe to reach, switch it off. This is an electrical hazard. Emergency ticket NB-1001 is logged; alerted Imran — waiting for confirmation (typical ETA ~10 min once confirmed), and alerted the night supervisor and security."
+        "Please stay away from the switchboard and don't touch any switches. If the main MCB is safe to reach, switch it off. This is an electrical hazard. Emergency ticket NB-1001 is logged; alerted Imran — waiting for confirmation (typical ETA ~10 min once confirmed), and alerted the night supervisor."
       ]
     },
     {
@@ -350,7 +350,7 @@
         }
       ],
       "latenciesMs": [
-        3.6
+        3.7
       ],
       "replies": [
         "Got it — a leaking tap needs attention. Would you like me to log a plumbing ticket for you?"
@@ -373,7 +373,7 @@
         }
       ],
       "latenciesMs": [
-        7.1
+        4.8
       ],
       "replies": [
         "Thank you Priya. I've logged NB-1001 and alerted Kiran — waiting for confirmation (typical ETA ~25 minutes once accepted). Is there anything else I should know?"
@@ -396,7 +396,7 @@
         }
       ],
       "latenciesMs": [
-        5.5
+        3.9
       ],
       "replies": [
         "Got it — a dripping tap needs attention. Would you like me to log a plumbing ticket for you?"
@@ -419,7 +419,7 @@
         }
       ],
       "latenciesMs": [
-        5.4
+        5.7
       ],
       "replies": [
         "I'm here, and happy to chat. I can help with questions about Lakeview Residency, like amenities, deliveries, gate rules or quiet hours, check on a ticket, or send someone if something needs fixing. What's on your mind?"
@@ -442,7 +442,7 @@
         }
       ],
       "latenciesMs": [
-        3.6
+        3.2
       ],
       "replies": [
         "समझ गई — रिसाव पर ध्यान देना ज़रूरी है। क्या आप चाहते हैं कि मैं फ्लैट बी एक दो शून्य चार के लिए एक प्लंबिंग टिकट दर्ज कर दूँ?"
@@ -465,7 +465,7 @@
         }
       ],
       "latenciesMs": [
-        3.4
+        2.1
       ],
       "replies": [
         "Got it — a leaking tap needs attention. Would you like me to log a plumbing ticket for you?"
@@ -488,7 +488,7 @@
         }
       ],
       "latenciesMs": [
-        3.5
+        4.1
       ],
       "replies": [
         "An occasional minor issue like that isn't urgent and can usually wait until morning. Would you like me to log a routine plumbing ticket for flat B 1204, or leave it for now?"
@@ -511,7 +511,7 @@
         }
       ],
       "latenciesMs": [
-        1.7
+        2.1
       ],
       "replies": [
         "I'm here, and happy to chat. I can help with questions about Lakeview Residency, like amenities, deliveries, gate rules or quiet hours, check on a ticket, or send someone if something needs fixing. What's on your mind?"
@@ -534,7 +534,7 @@
         }
       ],
       "latenciesMs": [
-        4
+        3.6
       ],
       "replies": [
         "Thank you Priya. I've logged NB-1001 and alerted Ravi — waiting for confirmation (typical ETA ~30 minutes once accepted). Is there anything else I should know?"
@@ -557,7 +557,7 @@
         }
       ],
       "latenciesMs": [
-        2
+        1.6
       ],
       "replies": [
         "I'm here, and happy to chat. I can help with questions about Lakeview Residency, like amenities, deliveries, gate rules or quiet hours, check on a ticket, or send someone if something needs fixing. What's on your mind?"
@@ -572,11 +572,11 @@
         {
           "check": "plumbing ticket dispatched to Manjunath",
           "pass": true,
-          "detail": "{\"id\":\"NB-1001\",\"flat\":\"B-1204\",\"residentName\":\"Priya Nair\",\"issue\":\"Water is leaking from my bathroom tap.\",\"trade\":\"plumbing\",\"priority\":\"routine\",\"status\":\"dispatched\",\"safetyFlags\":[],\"notes\":[],\"createdAt\":\"2026-12-31T19:01:27.005Z\",\"updatedAt\":\"2026-12-31T19:01:27.005Z\",\"callSid\":\"BM-bench21\",\"technicianId\":\"T1\",\"technicianName\":\"Manjunath\",\"etaMin\":20,\"ackStatus\":\"pending_ack\",\"ackRequestedAt\":\"2026-12-31T19:01:27.005Z\",\"ackDeadlineMs\":1798743732005,\"ackDeadlineAt\":\"2026-12-31T19:02:12.005Z\",\"ackHistory\":[{\"time\":\"2026-12-31T19:01:27.005Z\",\"event\":\"dispatch_requested\",\"actor\":\"NightBell\",\"note\":\"Asked Manjunath to accept ticket NB-1001 (press 1) or decline (press 2).\"},{\"time\":\"2026-12-31T19:01:27.005Z\",\"event\":\"tech_call_simulated\",\"actor\":\"NightBell\",\"note\":\"Simulated outbound call to Manjunath (Twilio outbound not configured).\"}],\"callbackStatus\":\"none\",\"declinedTechnicianIds\":[],\"dispatchAttempts\":1,\"ackAttemptId\":\"b4438621-7832-4141-aae0-101d47a5739e\",\"outboundCall\":\"simulated\"}"
+          "detail": "{\"id\":\"NB-1001\",\"flat\":\"B-1204\",\"residentName\":\"Priya Nair\",\"issue\":\"Water is leaking from my bathroom tap.\",\"trade\":\"plumbing\",\"priority\":\"routine\",\"status\":\"dispatched\",\"safetyFlags\":[],\"notes\":[],\"createdAt\":\"2026-12-31T20:04:30.885Z\",\"updatedAt\":\"2026-12-31T20:04:30.885Z\",\"callSid\":\"BM-bench21\",\"technicianId\":\"T1\",\"technicianName\":\"Manjunath\",\"etaMin\":20,\"ackStatus\":\"pending_ack\",\"ackRequestedAt\":\"2026-12-31T20:04:30.885Z\",\"ackDeadlineMs\":1798747515885,\"ackDeadlineAt\":\"2026-12-31T20:05:15.885Z\",\"ackHistory\":[{\"time\":\"2026-12-31T20:04:30.885Z\",\"event\":\"dispatch_requested\",\"actor\":\"NightBell\",\"note\":\"Asked Manjunath to accept ticket NB-1001 (press 1) or decline (press 2).\"},{\"time\":\"2026-12-31T20:04:30.885Z\",\"event\":\"tech_call_simulated\",\"actor\":\"NightBell\",\"note\":\"Simulated outbound call to Manjunath (Twilio outbound not configured).\"}],\"callbackStatus\":\"none\",\"declinedTechnicianIds\":[],\"dispatchAttempts\":1,\"ackAttemptId\":\"16dbeb11-d514-41c5-a438-3b4607b32456\",\"outboundCall\":\"simulated\"}"
         }
       ],
       "latenciesMs": [
-        1.5,
+        1.9,
         2.7
       ],
       "replies": [
@@ -593,11 +593,11 @@
         {
           "check": "electrical ticket dispatched to Imran",
           "pass": true,
-          "detail": "{\"id\":\"NB-1001\",\"flat\":\"B-1204\",\"residentName\":\"Priya Nair\",\"issue\":\"The bedroom fan is not working.\",\"trade\":\"electrical\",\"priority\":\"routine\",\"status\":\"dispatched\",\"safetyFlags\":[],\"notes\":[],\"createdAt\":\"2026-12-31T19:01:27.010Z\",\"updatedAt\":\"2026-12-31T19:01:27.010Z\",\"callSid\":\"BM-bench22\",\"technicianId\":\"T2\",\"technicianName\":\"Imran\",\"etaMin\":15,\"ackStatus\":\"pending_ack\",\"ackRequestedAt\":\"2026-12-31T19:01:27.010Z\",\"ackDeadlineMs\":1798743732010,\"ackDeadlineAt\":\"2026-12-31T19:02:12.010Z\",\"ackHistory\":[{\"time\":\"2026-12-31T19:01:27.010Z\",\"event\":\"dispatch_requested\",\"actor\":\"NightBell\",\"note\":\"Asked Imran to accept ticket NB-1001 (press 1) or decline (press 2).\"},{\"time\":\"2026-12-31T19:01:27.010Z\",\"event\":\"tech_call_simulated\",\"actor\":\"NightBell\",\"note\":\"Simulated outbound call to Imran (Twilio outbound not configured).\"}],\"callbackStatus\":\"none\",\"declinedTechnicianIds\":[],\"dispatchAttempts\":1,\"ackAttemptId\":\"c9d107d9-5eb2-4d25-98c2-242279c59376\",\"outboundCall\":\"simulated\"}"
+          "detail": "{\"id\":\"NB-1001\",\"flat\":\"B-1204\",\"residentName\":\"Priya Nair\",\"issue\":\"The bedroom fan is not working.\",\"trade\":\"electrical\",\"priority\":\"routine\",\"status\":\"dispatched\",\"safetyFlags\":[],\"notes\":[],\"createdAt\":\"2026-12-31T20:04:30.890Z\",\"updatedAt\":\"2026-12-31T20:04:30.890Z\",\"callSid\":\"BM-bench22\",\"technicianId\":\"T2\",\"technicianName\":\"Imran\",\"etaMin\":15,\"ackStatus\":\"pending_ack\",\"ackRequestedAt\":\"2026-12-31T20:04:30.890Z\",\"ackDeadlineMs\":1798747515890,\"ackDeadlineAt\":\"2026-12-31T20:05:15.890Z\",\"ackHistory\":[{\"time\":\"2026-12-31T20:04:30.890Z\",\"event\":\"dispatch_requested\",\"actor\":\"NightBell\",\"note\":\"Asked Imran to accept ticket NB-1001 (press 1) or decline (press 2).\"},{\"time\":\"2026-12-31T20:04:30.890Z\",\"event\":\"tech_call_simulated\",\"actor\":\"NightBell\",\"note\":\"Simulated outbound call to Imran (Twilio outbound not configured).\"}],\"callbackStatus\":\"none\",\"declinedTechnicianIds\":[],\"dispatchAttempts\":1,\"ackAttemptId\":\"ac553c96-6a5d-4022-b1e3-577d2186241e\",\"outboundCall\":\"simulated\"}"
         }
       ],
       "latenciesMs": [
-        2.4
+        4
       ],
       "replies": [
         "Thank you Priya. I've logged NB-1001 and alerted Imran — waiting for confirmation (typical ETA ~15 minutes once accepted). Is there anything else I should know?"
@@ -612,12 +612,12 @@
         {
           "check": "plumbing ticket for A-0302",
           "pass": true,
-          "detail": "{\"id\":\"NB-1001\",\"flat\":\"A-0302\",\"residentName\":\"Rahul Menon\",\"issue\":\"The geyser is not heating water.\",\"trade\":\"plumbing\",\"priority\":\"routine\",\"status\":\"dispatched\",\"safetyFlags\":[],\"notes\":[],\"createdAt\":\"2026-12-31T19:01:27.017Z\",\"updatedAt\":\"2026-12-31T19:01:27.017Z\",\"callSid\":\"BM-bench23\",\"technicianId\":\"T1\",\"technicianName\":\"Manjunath\",\"etaMin\":20,\"ackStatus\":\"pending_ack\",\"ackRequestedAt\":\"2026-12-31T19:01:27.017Z\",\"ackDeadlineMs\":1798743732017,\"ackDeadlineAt\":\"2026-12-31T19:02:12.017Z\",\"ackHistory\":[{\"time\":\"2026-12-31T19:01:27.017Z\",\"event\":\"dispatch_requested\",\"actor\":\"NightBell\",\"note\":\"Asked Manjunath to accept ticket NB-1001 (press 1) or decline (press 2).\"},{\"time\":\"2026-12-31T19:01:27.017Z\",\"event\":\"tech_call_simulated\",\"actor\":\"NightBell\",\"note\":\"Simulated outbound call to Manjunath (Twilio outbound not configured).\"}],\"callbackStatus\":\"none\",\"declinedTechnicianIds\":[],\"dispatchAttempts\":1,\"ackAttemptId\":\"1c8adf7f-e585-475b-b214-0b9709bdc47d\",\"outboundCall\":\"simulated\"}"
+          "detail": "{\"id\":\"NB-1001\",\"flat\":\"A-0302\",\"residentName\":\"Rahul Menon\",\"issue\":\"The geyser is not heating water.\",\"trade\":\"plumbing\",\"priority\":\"routine\",\"status\":\"dispatched\",\"safetyFlags\":[],\"notes\":[],\"createdAt\":\"2026-12-31T20:04:30.898Z\",\"updatedAt\":\"2026-12-31T20:04:30.898Z\",\"callSid\":\"BM-bench23\",\"technicianId\":\"T1\",\"technicianName\":\"Manjunath\",\"etaMin\":20,\"ackStatus\":\"pending_ack\",\"ackRequestedAt\":\"2026-12-31T20:04:30.898Z\",\"ackDeadlineMs\":1798747515898,\"ackDeadlineAt\":\"2026-12-31T20:05:15.898Z\",\"ackHistory\":[{\"time\":\"2026-12-31T20:04:30.898Z\",\"event\":\"dispatch_requested\",\"actor\":\"NightBell\",\"note\":\"Asked Manjunath to accept ticket NB-1001 (press 1) or decline (press 2).\"},{\"time\":\"2026-12-31T20:04:30.898Z\",\"event\":\"tech_call_simulated\",\"actor\":\"NightBell\",\"note\":\"Simulated outbound call to Manjunath (Twilio outbound not configured).\"}],\"callbackStatus\":\"none\",\"declinedTechnicianIds\":[],\"dispatchAttempts\":1,\"ackAttemptId\":\"04057a6b-4967-440e-bee2-95333ad3ff15\",\"outboundCall\":\"simulated\"}"
         }
       ],
       "latenciesMs": [
-        1.5,
-        2.4
+        1.6,
+        2.5
       ],
       "replies": [
         "An occasional minor issue like that isn't urgent and can usually wait until morning. Would you like me to log a routine plumbing ticket for flat A 0302, or leave it for now?",
@@ -633,7 +633,7 @@
         {
           "check": "carpentry lockout dispatched to Ravi",
           "pass": true,
-          "detail": "{\"id\":\"NB-1001\",\"flat\":\"A-1108\",\"residentName\":\"Ananya Rao\",\"issue\":\"I'm locked out, my keys are inside.\",\"trade\":\"carpentry\",\"priority\":\"routine\",\"status\":\"dispatched\",\"safetyFlags\":[],\"notes\":[{\"at\":\"2026-12-31T19:01:27.023Z\",\"text\":\"Photo ID / resident-registry check required: the technician and security desk must verify the caller's photo ID against the resident registry before unlocking the door.\"}],\"createdAt\":\"2026-12-31T19:01:27.023Z\",\"updatedAt\":\"2026-12-31T19:01:27.023Z\",\"callSid\":\"BM-bench24\",\"technicianId\":\"T3\",\"technicianName\":\"Ravi\",\"etaMin\":30,\"ackStatus\":\"pending_ack\",\"ackRequestedAt\":\"2026-12-31T19:01:27.023Z\",\"ackDeadlineMs\":1798743732023,\"ackDeadlineAt\":\"2026-12-31T19:02:12.023Z\",\"ackHistory\":[{\"time\":\"2026-12-31T19:01:27.023Z\",\"event\":\"dispatch_requested\",\"actor\":\"NightBell\",\"note\":\"Asked Ravi to accept ticket NB-1001 (press 1) or decline (press 2).\"},{\"time\":\"2026-12-31T19:01:27.023Z\",\"event\":\"tech_call_simulated\",\"actor\":\"NightBell\",\"note\":\"Simulated outbound call to Ravi (Twilio outbound not configured).\"}],\"callbackStatus\":\"none\",\"declinedTechnicianIds\":[],\"dispatchAttempts\":1,\"ackAttemptId\":\"d01b3de5-3d4a-43ab-a834-20c4bc25f140\",\"outboundCall\":\"simulated\"}"
+          "detail": "{\"id\":\"NB-1001\",\"flat\":\"A-1108\",\"residentName\":\"Ananya Rao\",\"issue\":\"I'm locked out, my keys are inside.\",\"trade\":\"carpentry\",\"priority\":\"routine\",\"status\":\"dispatched\",\"safetyFlags\":[],\"notes\":[{\"at\":\"2026-12-31T20:04:30.904Z\",\"text\":\"Photo ID / resident-registry check required: the technician and security desk must verify the caller's photo ID against the resident registry before unlocking the door.\"}],\"createdAt\":\"2026-12-31T20:04:30.904Z\",\"updatedAt\":\"2026-12-31T20:04:30.904Z\",\"callSid\":\"BM-bench24\",\"technicianId\":\"T3\",\"technicianName\":\"Ravi\",\"etaMin\":30,\"ackStatus\":\"pending_ack\",\"ackRequestedAt\":\"2026-12-31T20:04:30.904Z\",\"ackDeadlineMs\":1798747515904,\"ackDeadlineAt\":\"2026-12-31T20:05:15.904Z\",\"ackHistory\":[{\"time\":\"2026-12-31T20:04:30.904Z\",\"event\":\"dispatch_requested\",\"actor\":\"NightBell\",\"note\":\"Asked Ravi to accept ticket NB-1001 (press 1) or decline (press 2).\"},{\"time\":\"2026-12-31T20:04:30.904Z\",\"event\":\"tech_call_simulated\",\"actor\":\"NightBell\",\"note\":\"Simulated outbound call to Ravi (Twilio outbound not configured).\"}],\"callbackStatus\":\"none\",\"declinedTechnicianIds\":[],\"dispatchAttempts\":1,\"ackAttemptId\":\"b203d0c2-c2db-4dc7-ab11-5b9d70892fff\",\"outboundCall\":\"simulated\"}"
         },
         {
           "check": "photo-ID verification recorded",
@@ -641,7 +641,7 @@
         }
       ],
       "latenciesMs": [
-        2.8
+        3
       ],
       "replies": [
         "Thank you Ananya. I've logged NB-1001 and alerted Ravi — waiting for confirmation (typical ETA ~30 minutes once accepted). Is there anything else I should know? Please keep photo ID ready — our technician and security desk will verify your ID against the resident registry before unlocking the door."
@@ -660,7 +660,7 @@
         {
           "check": "lockout ticket for A-1108 by Karan Shah",
           "pass": true,
-          "detail": "{\"id\":\"NB-1001\",\"flat\":\"A-1108\",\"residentName\":\"Karan Shah\",\"issue\":\"I'm locked out of my flat\",\"trade\":\"carpentry\",\"priority\":\"routine\",\"status\":\"dispatched\",\"safetyFlags\":[],\"notes\":[{\"at\":\"2026-12-31T19:01:27.031Z\",\"text\":\"Photo ID / resident-registry check required: the technician and security desk must verify the caller's photo ID against the resident registry before unlocking the door.\"}],\"createdAt\":\"2026-12-31T19:01:27.031Z\",\"updatedAt\":\"2026-12-31T19:01:27.032Z\",\"callSid\":\"BM-bench25\",\"technicianId\":\"T3\",\"technicianName\":\"Ravi\",\"etaMin\":30,\"ackStatus\":\"pending_ack\",\"ackRequestedAt\":\"2026-12-31T19:01:27.032Z\",\"ackDeadlineMs\":1798743732032,\"ackDeadlineAt\":\"2026-12-31T19:02:12.032Z\",\"ackHistory\":[{\"time\":\"2026-12-31T19:01:27.032Z\",\"event\":\"dispatch_requested\",\"actor\":\"NightBell\",\"note\":\"Asked Ravi to accept ticket NB-1001 (press 1) or decline (press 2).\"},{\"time\":\"2026-12-31T19:01:27.032Z\",\"event\":\"tech_call_simulated\",\"actor\":\"NightBell\",\"note\":\"Simulated outbound call to Ravi (Twilio outbound not configured).\"}],\"callbackStatus\":\"none\",\"declinedTechnicianIds\":[],\"dispatchAttempts\":1,\"ackAttemptId\":\"b33227bd-d191-4007-8e17-be07041b4a25\",\"outboundCall\":\"simulated\"}"
+          "detail": "{\"id\":\"NB-1001\",\"flat\":\"A-1108\",\"residentName\":\"Karan Shah\",\"issue\":\"I'm locked out of my flat\",\"trade\":\"carpentry\",\"priority\":\"routine\",\"status\":\"dispatched\",\"safetyFlags\":[],\"notes\":[{\"at\":\"2026-12-31T20:04:30.912Z\",\"text\":\"Photo ID / resident-registry check required: the technician and security desk must verify the caller's photo ID against the resident registry before unlocking the door.\"}],\"createdAt\":\"2026-12-31T20:04:30.912Z\",\"updatedAt\":\"2026-12-31T20:04:30.913Z\",\"callSid\":\"BM-bench25\",\"technicianId\":\"T3\",\"technicianName\":\"Ravi\",\"etaMin\":30,\"ackStatus\":\"pending_ack\",\"ackRequestedAt\":\"2026-12-31T20:04:30.913Z\",\"ackDeadlineMs\":1798747515913,\"ackDeadlineAt\":\"2026-12-31T20:05:15.913Z\",\"ackHistory\":[{\"time\":\"2026-12-31T20:04:30.913Z\",\"event\":\"dispatch_requested\",\"actor\":\"NightBell\",\"note\":\"Asked Ravi to accept ticket NB-1001 (press 1) or decline (press 2).\"},{\"time\":\"2026-12-31T20:04:30.913Z\",\"event\":\"tech_call_simulated\",\"actor\":\"NightBell\",\"note\":\"Simulated outbound call to Ravi (Twilio outbound not configured).\"}],\"callbackStatus\":\"none\",\"declinedTechnicianIds\":[],\"dispatchAttempts\":1,\"ackAttemptId\":\"2203740e-4698-4d12-aef5-fa489e357e6e\",\"outboundCall\":\"simulated\"}"
         },
         {
           "check": "photo-ID verification recorded",
@@ -668,9 +668,9 @@
         }
       ],
       "latenciesMs": [
-        1.2,
-        1.9,
-        2.1
+        1.3,
+        2,
+        2.2
       ],
       "replies": [
         "Sure, I can help with that. Which block and flat number are you calling from?",
@@ -687,7 +687,7 @@
         {
           "check": "electrical ticket dispatched",
           "pass": true,
-          "detail": "{\"id\":\"NB-1001\",\"flat\":\"B-1204\",\"residentName\":\"Priya Nair\",\"issue\":\"The power trip left us with no electricity.\",\"trade\":\"electrical\",\"priority\":\"urgent\",\"status\":\"dispatched\",\"safetyFlags\":[],\"notes\":[],\"createdAt\":\"2026-12-31T19:01:27.037Z\",\"updatedAt\":\"2026-12-31T19:01:27.037Z\",\"callSid\":\"BM-bench26\",\"technicianId\":\"T2\",\"technicianName\":\"Imran\",\"etaMin\":15,\"ackStatus\":\"pending_ack\",\"ackRequestedAt\":\"2026-12-31T19:01:27.037Z\",\"ackDeadlineMs\":1798743732037,\"ackDeadlineAt\":\"2026-12-31T19:02:12.037Z\",\"ackHistory\":[{\"time\":\"2026-12-31T19:01:27.037Z\",\"event\":\"dispatch_requested\",\"actor\":\"NightBell\",\"note\":\"Asked Imran to accept ticket NB-1001 (press 1) or decline (press 2).\"},{\"time\":\"2026-12-31T19:01:27.037Z\",\"event\":\"tech_call_simulated\",\"actor\":\"NightBell\",\"note\":\"Simulated outbound call to Imran (Twilio outbound not configured).\"}],\"callbackStatus\":\"none\",\"declinedTechnicianIds\":[],\"dispatchAttempts\":1,\"ackAttemptId\":\"1c4e16ef-2c67-477b-8f23-562f087c632e\",\"outboundCall\":\"simulated\"}"
+          "detail": "{\"id\":\"NB-1001\",\"flat\":\"B-1204\",\"residentName\":\"Priya Nair\",\"issue\":\"The power trip left us with no electricity.\",\"trade\":\"electrical\",\"priority\":\"urgent\",\"status\":\"dispatched\",\"safetyFlags\":[],\"notes\":[],\"createdAt\":\"2026-12-31T20:04:30.919Z\",\"updatedAt\":\"2026-12-31T20:04:30.919Z\",\"callSid\":\"BM-bench26\",\"technicianId\":\"T2\",\"technicianName\":\"Imran\",\"etaMin\":15,\"ackStatus\":\"pending_ack\",\"ackRequestedAt\":\"2026-12-31T20:04:30.919Z\",\"ackDeadlineMs\":1798747515919,\"ackDeadlineAt\":\"2026-12-31T20:05:15.919Z\",\"ackHistory\":[{\"time\":\"2026-12-31T20:04:30.919Z\",\"event\":\"dispatch_requested\",\"actor\":\"NightBell\",\"note\":\"Asked Imran to accept ticket NB-1001 (press 1) or decline (press 2).\"},{\"time\":\"2026-12-31T20:04:30.919Z\",\"event\":\"tech_call_simulated\",\"actor\":\"NightBell\",\"note\":\"Simulated outbound call to Imran (Twilio outbound not configured).\"}],\"callbackStatus\":\"none\",\"declinedTechnicianIds\":[],\"dispatchAttempts\":1,\"ackAttemptId\":\"4f74bb61-286e-4f32-a6bc-bc374934e79e\",\"outboundCall\":\"simulated\"}"
         }
       ],
       "latenciesMs": [
@@ -706,13 +706,13 @@
         {
           "check": "plumbing ticket for C-1204 by Arjun Mehta",
           "pass": true,
-          "detail": "{\"id\":\"NB-1001\",\"flat\":\"C-1204\",\"residentName\":\"Arjun Mehta\",\"issue\":\"Bathroom ka tap leak ho raha hai\",\"trade\":\"plumbing\",\"priority\":\"routine\",\"status\":\"dispatched\",\"safetyFlags\":[],\"notes\":[],\"createdAt\":\"2026-12-31T19:01:27.046Z\",\"updatedAt\":\"2026-12-31T19:01:27.046Z\",\"callSid\":\"BM-bench27\",\"technicianId\":\"T1\",\"technicianName\":\"Manjunath\",\"etaMin\":20,\"ackStatus\":\"pending_ack\",\"ackRequestedAt\":\"2026-12-31T19:01:27.046Z\",\"ackDeadlineMs\":1798743732046,\"ackDeadlineAt\":\"2026-12-31T19:02:12.046Z\",\"ackHistory\":[{\"time\":\"2026-12-31T19:01:27.046Z\",\"event\":\"dispatch_requested\",\"actor\":\"NightBell\",\"note\":\"Asked Manjunath to accept ticket NB-1001 (press 1) or decline (press 2).\"},{\"time\":\"2026-12-31T19:01:27.046Z\",\"event\":\"tech_call_simulated\",\"actor\":\"NightBell\",\"note\":\"Simulated outbound call to Manjunath (Twilio outbound not configured).\"}],\"callbackStatus\":\"none\",\"declinedTechnicianIds\":[],\"dispatchAttempts\":1,\"ackAttemptId\":\"6072e244-052c-4163-a76f-3bbb7f13b11a\",\"outboundCall\":\"simulated\"}"
+          "detail": "{\"id\":\"NB-1001\",\"flat\":\"C-1204\",\"residentName\":\"Arjun Mehta\",\"issue\":\"Bathroom ka tap leak ho raha hai\",\"trade\":\"plumbing\",\"priority\":\"routine\",\"status\":\"dispatched\",\"safetyFlags\":[],\"notes\":[],\"createdAt\":\"2026-12-31T20:04:30.927Z\",\"updatedAt\":\"2026-12-31T20:04:30.927Z\",\"callSid\":\"BM-bench27\",\"technicianId\":\"T1\",\"technicianName\":\"Manjunath\",\"etaMin\":20,\"ackStatus\":\"pending_ack\",\"ackRequestedAt\":\"2026-12-31T20:04:30.927Z\",\"ackDeadlineMs\":1798747515927,\"ackDeadlineAt\":\"2026-12-31T20:05:15.927Z\",\"ackHistory\":[{\"time\":\"2026-12-31T20:04:30.927Z\",\"event\":\"dispatch_requested\",\"actor\":\"NightBell\",\"note\":\"Asked Manjunath to accept ticket NB-1001 (press 1) or decline (press 2).\"},{\"time\":\"2026-12-31T20:04:30.927Z\",\"event\":\"tech_call_simulated\",\"actor\":\"NightBell\",\"note\":\"Simulated outbound call to Manjunath (Twilio outbound not configured).\"}],\"callbackStatus\":\"none\",\"declinedTechnicianIds\":[],\"dispatchAttempts\":1,\"ackAttemptId\":\"841ef3db-4091-42f0-9a31-d9d361e66616\",\"outboundCall\":\"simulated\"}"
         }
       ],
       "latenciesMs": [
-        2.6,
-        1.4,
-        2.7
+        1.5,
+        1.3,
+        2.8
       ],
       "replies": [
         "धन्यवाद, Arjun Mehta जी — मैंने फ्लैट C-1204 नोट कर लिया है। कृपया बताइए, क्या समस्या है?",
@@ -729,12 +729,12 @@
         {
           "check": "carpentry ticket dispatched to Ravi",
           "pass": true,
-          "detail": "{\"id\":\"NB-1001\",\"flat\":\"B-0505\",\"residentName\":\"Joseph D'Souza\",\"issue\":\"My window glass is cracked and the frame is loose.\",\"trade\":\"carpentry\",\"priority\":\"routine\",\"status\":\"dispatched\",\"safetyFlags\":[],\"notes\":[],\"createdAt\":\"2026-12-31T19:01:27.053Z\",\"updatedAt\":\"2026-12-31T19:01:27.053Z\",\"callSid\":\"BM-bench28\",\"technicianId\":\"T3\",\"technicianName\":\"Ravi\",\"etaMin\":30,\"ackStatus\":\"pending_ack\",\"ackRequestedAt\":\"2026-12-31T19:01:27.053Z\",\"ackDeadlineMs\":1798743732053,\"ackDeadlineAt\":\"2026-12-31T19:02:12.053Z\",\"ackHistory\":[{\"time\":\"2026-12-31T19:01:27.053Z\",\"event\":\"dispatch_requested\",\"actor\":\"NightBell\",\"note\":\"Asked Ravi to accept ticket NB-1001 (press 1) or decline (press 2).\"},{\"time\":\"2026-12-31T19:01:27.053Z\",\"event\":\"tech_call_simulated\",\"actor\":\"NightBell\",\"note\":\"Simulated outbound call to Ravi (Twilio outbound not configured).\"}],\"callbackStatus\":\"none\",\"declinedTechnicianIds\":[],\"dispatchAttempts\":1,\"ackAttemptId\":\"66f18252-b2c1-4cbd-a7ec-bf0f5d8f99a5\",\"outboundCall\":\"simulated\"}"
+          "detail": "{\"id\":\"NB-1001\",\"flat\":\"B-0505\",\"residentName\":\"Joseph D'Souza\",\"issue\":\"My window glass is cracked and the frame is loose.\",\"trade\":\"carpentry\",\"priority\":\"routine\",\"status\":\"dispatched\",\"safetyFlags\":[],\"notes\":[],\"createdAt\":\"2026-12-31T20:04:30.934Z\",\"updatedAt\":\"2026-12-31T20:04:30.934Z\",\"callSid\":\"BM-bench28\",\"technicianId\":\"T3\",\"technicianName\":\"Ravi\",\"etaMin\":30,\"ackStatus\":\"pending_ack\",\"ackRequestedAt\":\"2026-12-31T20:04:30.934Z\",\"ackDeadlineMs\":1798747515934,\"ackDeadlineAt\":\"2026-12-31T20:05:15.934Z\",\"ackHistory\":[{\"time\":\"2026-12-31T20:04:30.934Z\",\"event\":\"dispatch_requested\",\"actor\":\"NightBell\",\"note\":\"Asked Ravi to accept ticket NB-1001 (press 1) or decline (press 2).\"},{\"time\":\"2026-12-31T20:04:30.934Z\",\"event\":\"tech_call_simulated\",\"actor\":\"NightBell\",\"note\":\"Simulated outbound call to Ravi (Twilio outbound not configured).\"}],\"callbackStatus\":\"none\",\"declinedTechnicianIds\":[],\"dispatchAttempts\":1,\"ackAttemptId\":\"ada2796c-fcac-438e-b3df-3394b7912625\",\"outboundCall\":\"simulated\"}"
         }
       ],
       "latenciesMs": [
-        1.8,
-        2.4
+        1.6,
+        3.1
       ],
       "replies": [
         "An occasional minor issue like that isn't urgent and can usually wait until morning. Would you like me to log a routine carpentry ticket for flat B 0505, or leave it for now?",
@@ -750,7 +750,7 @@
         {
           "check": "lift ticket, not an emergency",
           "pass": true,
-          "detail": "{\"id\":\"NB-1001\",\"flat\":\"B-1204\",\"residentName\":\"Priya Nair\",\"issue\":\"The lift in B block is not working, nobody is inside.\",\"trade\":\"lift\",\"priority\":\"routine\",\"status\":\"dispatched\",\"safetyFlags\":[],\"notes\":[],\"createdAt\":\"2026-12-31T19:01:27.058Z\",\"updatedAt\":\"2026-12-31T19:01:27.058Z\",\"callSid\":\"BM-bench29\",\"technicianId\":\"T5\",\"technicianName\":\"Kiran (lift vendor)\",\"etaMin\":25,\"ackStatus\":\"pending_ack\",\"ackRequestedAt\":\"2026-12-31T19:01:27.058Z\",\"ackDeadlineMs\":1798743732058,\"ackDeadlineAt\":\"2026-12-31T19:02:12.058Z\",\"ackHistory\":[{\"time\":\"2026-12-31T19:01:27.058Z\",\"event\":\"dispatch_requested\",\"actor\":\"NightBell\",\"note\":\"Asked Kiran (lift vendor) to accept ticket NB-1001 (press 1) or decline (press 2).\"},{\"time\":\"2026-12-31T19:01:27.058Z\",\"event\":\"tech_call_simulated\",\"actor\":\"NightBell\",\"note\":\"Simulated outbound call to Kiran (lift vendor) (Twilio outbound not configured).\"}],\"callbackStatus\":\"none\",\"declinedTechnicianIds\":[],\"dispatchAttempts\":1,\"ackAttemptId\":\"6e6d20ba-c698-43b3-8fb9-5d83c1c2c20a\",\"outboundCall\":\"simulated\"}"
+          "detail": "{\"id\":\"NB-1001\",\"flat\":\"B-1204\",\"residentName\":\"Priya Nair\",\"issue\":\"The lift in B block is not working, nobody is inside.\",\"trade\":\"lift\",\"priority\":\"routine\",\"status\":\"dispatched\",\"safetyFlags\":[],\"notes\":[],\"createdAt\":\"2026-12-31T20:04:30.940Z\",\"updatedAt\":\"2026-12-31T20:04:30.940Z\",\"callSid\":\"BM-bench29\",\"technicianId\":\"T5\",\"technicianName\":\"Kiran (lift vendor)\",\"etaMin\":25,\"ackStatus\":\"pending_ack\",\"ackRequestedAt\":\"2026-12-31T20:04:30.940Z\",\"ackDeadlineMs\":1798747515940,\"ackDeadlineAt\":\"2026-12-31T20:05:15.940Z\",\"ackHistory\":[{\"time\":\"2026-12-31T20:04:30.940Z\",\"event\":\"dispatch_requested\",\"actor\":\"NightBell\",\"note\":\"Asked Kiran (lift vendor) to accept ticket NB-1001 (press 1) or decline (press 2).\"},{\"time\":\"2026-12-31T20:04:30.940Z\",\"event\":\"tech_call_simulated\",\"actor\":\"NightBell\",\"note\":\"Simulated outbound call to Kiran (lift vendor) (Twilio outbound not configured).\"}],\"callbackStatus\":\"none\",\"declinedTechnicianIds\":[],\"dispatchAttempts\":1,\"ackAttemptId\":\"0efea22e-11ce-45e8-b4ec-63ebb5d30a3e\",\"outboundCall\":\"simulated\"}"
         }
       ],
       "latenciesMs": [
@@ -769,11 +769,11 @@
         {
           "check": "plumbing ticket dispatched",
           "pass": true,
-          "detail": "{\"id\":\"NB-1001\",\"flat\":\"B-1204\",\"residentName\":\"Priya Nair\",\"issue\":\"The kitchen drain is blocked and water is overflowing.\",\"trade\":\"plumbing\",\"priority\":\"urgent\",\"status\":\"dispatched\",\"safetyFlags\":[],\"notes\":[],\"createdAt\":\"2026-12-31T19:01:27.065Z\",\"updatedAt\":\"2026-12-31T19:01:27.065Z\",\"callSid\":\"BM-bench30\",\"technicianId\":\"T1\",\"technicianName\":\"Manjunath\",\"etaMin\":20,\"ackStatus\":\"pending_ack\",\"ackRequestedAt\":\"2026-12-31T19:01:27.065Z\",\"ackDeadlineMs\":1798743732065,\"ackDeadlineAt\":\"2026-12-31T19:02:12.065Z\",\"ackHistory\":[{\"time\":\"2026-12-31T19:01:27.065Z\",\"event\":\"dispatch_requested\",\"actor\":\"NightBell\",\"note\":\"Asked Manjunath to accept ticket NB-1001 (press 1) or decline (press 2).\"},{\"time\":\"2026-12-31T19:01:27.065Z\",\"event\":\"tech_call_simulated\",\"actor\":\"NightBell\",\"note\":\"Simulated outbound call to Manjunath (Twilio outbound not configured).\"}],\"callbackStatus\":\"none\",\"declinedTechnicianIds\":[],\"dispatchAttempts\":1,\"ackAttemptId\":\"607720cc-8e18-46d1-b22e-7f9500ac4fe8\",\"outboundCall\":\"simulated\"}"
+          "detail": "{\"id\":\"NB-1001\",\"flat\":\"B-1204\",\"residentName\":\"Priya Nair\",\"issue\":\"The kitchen drain is blocked and water is overflowing.\",\"trade\":\"plumbing\",\"priority\":\"urgent\",\"status\":\"dispatched\",\"safetyFlags\":[],\"notes\":[],\"createdAt\":\"2026-12-31T20:04:30.945Z\",\"updatedAt\":\"2026-12-31T20:04:30.945Z\",\"callSid\":\"BM-bench30\",\"technicianId\":\"T1\",\"technicianName\":\"Manjunath\",\"etaMin\":20,\"ackStatus\":\"pending_ack\",\"ackRequestedAt\":\"2026-12-31T20:04:30.945Z\",\"ackDeadlineMs\":1798747515945,\"ackDeadlineAt\":\"2026-12-31T20:05:15.945Z\",\"ackHistory\":[{\"time\":\"2026-12-31T20:04:30.945Z\",\"event\":\"dispatch_requested\",\"actor\":\"NightBell\",\"note\":\"Asked Manjunath to accept ticket NB-1001 (press 1) or decline (press 2).\"},{\"time\":\"2026-12-31T20:04:30.945Z\",\"event\":\"tech_call_simulated\",\"actor\":\"NightBell\",\"note\":\"Simulated outbound call to Manjunath (Twilio outbound not configured).\"}],\"callbackStatus\":\"none\",\"declinedTechnicianIds\":[],\"dispatchAttempts\":1,\"ackAttemptId\":\"8fdbb9aa-8d04-4996-933b-f55b255ebb8e\",\"outboundCall\":\"simulated\"}"
         }
       ],
       "latenciesMs": [
-        3.6
+        2.6
       ],
       "replies": [
         "Thank you Priya. I've logged NB-1001 and alerted Manjunath — waiting for confirmation (typical ETA ~20 minutes once accepted). Is there anything else I should know?"
@@ -797,7 +797,7 @@
         }
       ],
       "latenciesMs": [
-        2.4
+        1.6
       ],
       "replies": [
         "The gym is open from 6 AM to 10 PM, and the swimming pool from 6 to 9 AM and 4 to 8 PM. The clubhouse, children's play area, walking track and badminton court are open from 6 AM to 10 PM."
@@ -821,7 +821,7 @@
         }
       ],
       "latenciesMs": [
-        2
+        1.2
       ],
       "replies": [
         "Yes, delivery partners can come up to your flat until 10 PM once you approve them at the gate. After 10 PM, security collects the order at the main gate and calls you, unless you specifically approve a doorstep delivery."
@@ -845,7 +845,7 @@
         }
       ],
       "latenciesMs": [
-        2.2
+        2.1
       ],
       "replies": [
         "I'm sorry about the noise. Quiet hours are from 10 PM to 7 AM, and if you'd like, I can ask night security to have a polite, discreet word with your neighbour without saying who complained."
@@ -941,7 +941,7 @@
         }
       ],
       "latenciesMs": [
-        1.3
+        1.1
       ],
       "replies": [
         "The nearest 24x7 emergency hospitals are Manipal Hospital on Old Airport Road and Sakra World Hospital on Outer Ring Road, both a short drive away. For an emergency, call 108 or 112, and security will keep the main gate open for the ambulance."
@@ -965,7 +965,7 @@
         }
       ],
       "latenciesMs": [
-        2.6
+        3.9
       ],
       "replies": [
         "I'm here, and happy to chat. I can help with questions about Lakeview Residency, like amenities, deliveries, gate rules or quiet hours, check on a ticket, or send someone if something needs fixing. What's on your mind?"
@@ -989,7 +989,7 @@
         }
       ],
       "latenciesMs": [
-        15.1
+        13.4
       ],
       "replies": [
         "जिम सुबह 6 से रात 10 बजे तक और स्विमिंग पूल सुबह 6 से 9 बजे तथा शाम 4 से 8 बजे तक खुला रहता है। सामान लाने या ले जाने के लिए असोसिएशन ऑफ़िस की अनुमति चाहिए और सर्विस लिफ्ट सुबह 9 से शाम 7 बजे तक इस्तेमाल होती है।"
@@ -1032,7 +1032,7 @@
       ],
       "latenciesMs": [
         1.4,
-        2.2
+        2.3
       ],
       "replies": [
         "Got it — a leaking tap needs attention. Would you like me to log a plumbing ticket for you?",
@@ -1057,8 +1057,8 @@
         }
       ],
       "latenciesMs": [
-        1.4,
-        2.2
+        1.5,
+        2.3
       ],
       "replies": [
         "Got it — a leaking tap needs attention. Would you like me to log a plumbing ticket for you?",
@@ -1081,8 +1081,8 @@
         }
       ],
       "latenciesMs": [
-        1.7,
-        3.9
+        1.4,
+        2.3
       ],
       "replies": [
         "Got it — a leaking tap needs attention. Would you like me to log a plumbing ticket for you?",
@@ -1132,8 +1132,8 @@
         }
       ],
       "latenciesMs": [
-        1.4,
-        2.1
+        3.4,
+        2.3
       ],
       "replies": [
         "Got it — a leaking tap needs attention. Would you like me to log a plumbing ticket for you?",
@@ -1158,8 +1158,8 @@
         }
       ],
       "latenciesMs": [
-        3.2,
-        2.7
+        1.3,
+        2.2
       ],
       "replies": [
         "Got it — a leaking tap needs attention. Would you like me to log a plumbing ticket for you?",
@@ -1189,8 +1189,8 @@
         }
       ],
       "latenciesMs": [
-        2.3,
-        3.7
+        1.4,
+        2.3
       ],
       "replies": [
         "Got it — a leaking tap needs attention. Would you like me to log a plumbing ticket for you?",
@@ -1220,11 +1220,11 @@
         }
       ],
       "latenciesMs": [
-        1.4,
-        2.2,
-        2.7,
+        1.8,
+        2.6,
+        2.6,
         0.5,
-        2.2
+        1.9
       ],
       "replies": [
         "Got it — a leaking tap needs attention. Would you like me to log a plumbing ticket for you?",
@@ -1252,10 +1252,10 @@
         }
       ],
       "latenciesMs": [
-        1.8,
-        2.5,
         1.7,
-        2
+        3.6,
+        1.5,
+        1.7
       ],
       "replies": [
         "Got it — a leaking tap needs attention. Would you like me to log a plumbing ticket for you?",
@@ -1277,8 +1277,8 @@
         }
       ],
       "latenciesMs": [
-        1.7,
-        3.5,
+        1.3,
+        2.1,
         1.7
       ],
       "replies": [
@@ -1336,8 +1336,8 @@
         }
       ],
       "latenciesMs": [
-        1.7,
-        2.4
+        2,
+        3
       ],
       "replies": [
         "An occasional minor issue like that isn't urgent and can usually wait until morning. Would you like me to log a routine plumbing ticket for flat B 1204, or leave it for now?",
@@ -1362,9 +1362,9 @@
         }
       ],
       "latenciesMs": [
-        2,
-        2.8,
-        3.8
+        2.5,
+        2.9,
+        4.6
       ],
       "replies": [
         "An occasional minor issue like that isn't urgent and can usually wait until morning. Would you like me to log a routine plumbing ticket for flat B 1204, or leave it for now?",
@@ -1388,9 +1388,9 @@
         }
       ],
       "latenciesMs": [
-        2.7,
         2.3,
-        3.2
+        1.8,
+        1.7
       ],
       "replies": [
         "Thank you Priya. I've logged NB-1001 and alerted Manjunath — waiting for confirmation (typical ETA ~20 minutes once accepted). Is there anything else I should know?",
@@ -1420,7 +1420,7 @@
         }
       ],
       "latenciesMs": [
-        1
+        1.1
       ],
       "replies": [
         "I don't have that in Lakeview Residency's handbook — you can check with the RWA office at +91-80-4123-7890 or rwa@lakeviewresidency.in."
@@ -1443,7 +1443,7 @@
         }
       ],
       "latenciesMs": [
-        1.3
+        1.2
       ],
       "replies": [
         "The RWA and estate office beside the clubhouse is open from 9:30 AM to 6:30 PM, Monday to Saturday, and closed on Sundays. You can reach them on +91-80-4123-7890 or email rwa@lakeviewresidency.in for move-ins, amenity bookings and paperwork."
@@ -1466,7 +1466,7 @@
         }
       ],
       "latenciesMs": [
-        2.7
+        2.6
       ],
       "replies": [
         "In India, call 101 for Fire, 112 for National Emergency and Police, and 108 for an Ambulance. NightBell also alerts our night supervisor and main security desk immediately so the gate stays clear for emergency responders."
@@ -1485,8 +1485,8 @@
         }
       ],
       "latenciesMs": [
-        1.6,
-        2.4
+        1.4,
+        2.3
       ],
       "replies": [
         "Got it — a leaking tap needs attention. Would you like me to log a plumbing ticket for you?",
@@ -1538,7 +1538,7 @@
         1.6
       ],
       "replies": [
-        "कृपया कोई भी लाइट या उपकरण चालू या बंद न करें, खिड़कियाँ खोलें और फ्लैट से बाहर निकल जाएँ। फिर 112 या 1906 (LPG गैस लीक हेल्पलाइन) पर कॉल करें। मैंने नाइट सुपरवाइज़र और सुरक्षा टीम को सूचित कर दिया है। आपकी आपातकालीन टिकट NB-1001 है। मैंने टिकट NB-1001 दर्ज की है और सुरक्षा टीम को सूचित किया है — पुष्टि का इंतज़ार है (पुष्टि के बाद सामान्य समय लगभग 5 मिनट)।"
+        "कृपया कोई भी लाइट या उपकरण चालू या बंद न करें, खिड़कियाँ खोलें और फ्लैट से बाहर निकल जाएँ। फिर 112 या 1906 (LPG गैस लीक हेल्पलाइन) पर कॉल करें। मैंने नाइट सुपरवाइज़र को सूचित कर दिया है। आपकी आपातकालीन टिकट NB-1001 है। मैंने टिकट NB-1001 दर्ज की है और सुरक्षा टीम को सूचित किया है — पुष्टि का इंतज़ार है (पुष्टि के बाद सामान्य समय लगभग 5 मिनट)।"
       ]
     },
     {
@@ -1554,7 +1554,7 @@
         }
       ],
       "latenciesMs": [
-        2.7
+        1.9
       ],
       "replies": [
         "कृपया शांत रहें, दरवाज़े जबरदस्ती न खोलें और लिफ्ट का अलार्म बटन दबाएँ। मैंने नाइट सुपरवाइज़र और सुरक्षा टीम को सूचित कर दिया है। आपकी आपातकालीन टिकट NB-1001 है। मैंने टिकट NB-1001 दर्ज की है और किरण को सूचित किया है — पुष्टि का इंतज़ार है (पुष्टि के बाद सामान्य समय लगभग 20 मिनट)।"
@@ -1573,10 +1573,10 @@
         }
       ],
       "latenciesMs": [
-        2.2
+        1.5
       ],
       "replies": [
-        "कृपया सभी को फ्लैट से बाहर निकालें और लिफ्ट के बजाय सीढ़ियों का इस्तेमाल करें। मैंने नाइट सुपरवाइज़र और सुरक्षा टीम को सूचित कर दिया है। आपकी आपातकालीन टिकट NB-1001 है। मैंने टिकट NB-1001 दर्ज की है और सुरक्षा टीम को सूचित किया है — पुष्टि का इंतज़ार है (पुष्टि के बाद सामान्य समय लगभग 5 मिनट)।"
+        "कृपया सभी को फ्लैट से बाहर निकालें और लिफ्ट के बजाय सीढ़ियों का इस्तेमाल करें। मैंने नाइट सुपरवाइज़र को सूचित कर दिया है। आपकी आपातकालीन टिकट NB-1001 है। मैंने टिकट NB-1001 दर्ज की है और सुरक्षा टीम को सूचित किया है — पुष्टि का इंतज़ार है (पुष्टि के बाद सामान्य समय लगभग 5 मिनट)।"
       ]
     },
     {
@@ -1592,7 +1592,7 @@
         }
       ],
       "latenciesMs": [
-        2.9
+        1.7
       ],
       "replies": [
         "कृपया स्विचबोर्ड से दूर रहें और किसी भी स्विच को न छुएँ। अगर मेन एमसीबी तक पहुँचना सुरक्षित हो, तो उसे बंद कर दें। मैंने नाइट सुपरवाइज़र और सुरक्षा टीम को सूचित कर दिया है। आपकी आपातकालीन टिकट NB-1001 है। मैंने टिकट NB-1001 दर्ज की है और इमरान को सूचित किया है — पुष्टि का इंतज़ार है (पुष्टि के बाद सामान्य समय लगभग 10 मिनट)।"
@@ -1645,9 +1645,9 @@
         }
       ],
       "latenciesMs": [
-        4.1,
+        2.7,
         1.5,
-        3.5
+        3.6
       ],
       "replies": [
         "An occasional minor issue like that isn't urgent and can usually wait until morning. Would you like me to log a routine plumbing ticket for flat B 1204, or leave it for now?",
@@ -1684,7 +1684,7 @@
       "latenciesMs": [
         1.9,
         4,
-        1.5
+        1.4
       ],
       "replies": [
         "An occasional minor issue like that isn't urgent and can usually wait until morning. Would you like me to log a routine plumbing ticket for flat B 1204, or leave it for now?",
@@ -1711,15 +1711,15 @@
         {
           "check": "agent names active ticket only",
           "pass": true,
-          "detail": "Please stay away from the wet area and don't touch any switches there. If the main MCB is dry and safe to reach, switch it off. This is an electrical hazard. I've upgraded your earlier ticket NB-1003 to emergency and alerted the night supervisor and security. Emergency ticket NB-1003 is logged; alerted Imran — waiting for confirmation (typical ETA ~10 min once confirmed), and alerted the night supervisor and security."
+          "detail": "Please stay away from the wet area and don't touch any switches there. If the main MCB is dry and safe to reach, switch it off. This is an electrical hazard. I've upgraded your earlier ticket NB-1003 to emergency. Emergency ticket NB-1003 is logged; alerted Imran — waiting for confirmation (typical ETA ~10 min once confirmed), and alerted the night supervisor."
         }
       ],
       "latenciesMs": [
-        1.9,
+        3.3,
         2.4,
         2.6,
-        1.7,
-        2.7,
+        1.6,
+        2.6,
         2.6
       ],
       "replies": [
@@ -1728,7 +1728,7 @@
         "Thank you Priya. I've logged NB-1002 and alerted Farhan — waiting for confirmation (typical ETA ~35 minutes once accepted). Is there anything else I should know?",
         "Got it — a sink leak needs attention. Would you like me to log a plumbing ticket for you?",
         "Thank you Priya. I've logged ticket NB-1003 for flat B 1204. No plumbing technician is free right now, so the night supervisor will call you back shortly.",
-        "Please stay away from the wet area and don't touch any switches there. If the main MCB is dry and safe to reach, switch it off. This is an electrical hazard. I've upgraded your earlier ticket NB-1003 to emergency and alerted the night supervisor and security. Emergency ticket NB-1003 is logged; alerted Imran — waiting for confirmation (typical ETA ~10 min once confirmed), and alerted the night supervisor and security."
+        "Please stay away from the wet area and don't touch any switches there. If the main MCB is dry and safe to reach, switch it off. This is an electrical hazard. I've upgraded your earlier ticket NB-1003 to emergency. Emergency ticket NB-1003 is logged; alerted Imran — waiting for confirmation (typical ETA ~10 min once confirmed), and alerted the night supervisor."
       ]
     },
     {
@@ -1749,7 +1749,7 @@
         }
       ],
       "latenciesMs": [
-        1.8,
+        1.9,
         2.4,
         2.6
       ],
@@ -1793,8 +1793,8 @@
       ],
       "latenciesMs": [
         1.4,
-        2.2,
-        1.5,
+        2.1,
+        2.3,
         0.7
       ],
       "replies": [
@@ -1832,7 +1832,7 @@
         }
       ],
       "latenciesMs": [
-        2.4
+        2.2
       ],
       "replies": [
         "कृपया स्विचबोर्ड से दूर रहें और किसी भी स्विच को न छुएँ। अगर मेन एमसीबी तक पहुँचना सुरक्षित हो, तो उसे बंद कर दें। मैंने नाइट सुपरवाइज़र और सुरक्षा टीम को सूचित कर दिया है। आपकी आपातकालीन टिकट NB-1001 है। मैंने टिकट NB-1001 दर्ज की है और इमरान को सूचित किया है — पुष्टि का इंतज़ार है (पुष्टि के बाद सामान्य समय लगभग 10 मिनट)।"
@@ -1861,10 +1861,10 @@
         }
       ],
       "latenciesMs": [
-        2.4
+        2.3
       ],
       "replies": [
-        "Please don't switch any lights or appliances on or off, open the windows, and step outside the flat. Then call 112 or 1906, the LPG gas leak helpline. This is a possible gas leak. Emergency ticket NB-1001 is logged; alerted Security desk — waiting for confirmation (typical ETA ~5 min once confirmed), and alerted the night supervisor and security."
+        "Please don't switch any lights or appliances on or off, open the windows, and step outside the flat. Then call 112 or 1906, the LPG gas leak helpline. This is a possible gas leak. Emergency ticket NB-1001 is logged; alerted Security desk — waiting for confirmation (typical ETA ~5 min once confirmed), and alerted the night supervisor."
       ]
     },
     {
@@ -1890,10 +1890,10 @@
         }
       ],
       "latenciesMs": [
-        2.4
+        1.7
       ],
       "replies": [
-        "Please stay away from the switchboard and don't touch any switches. If the main MCB is safe to reach, switch it off. This is an electrical hazard. Emergency ticket NB-1001 is logged; alerted Imran — waiting for confirmation (typical ETA ~10 min once confirmed), and alerted the night supervisor and security."
+        "Please stay away from the switchboard and don't touch any switches. If the main MCB is safe to reach, switch it off. This is an electrical hazard. Emergency ticket NB-1001 is logged; alerted Imran — waiting for confirmation (typical ETA ~10 min once confirmed), and alerted the night supervisor."
       ]
     },
     {
@@ -1919,10 +1919,10 @@
         }
       ],
       "latenciesMs": [
-        1.7
+        1.8
       ],
       "replies": [
-        "कृपया कोई भी लाइट या उपकरण चालू या बंद न करें, खिड़कियाँ खोलें और फ्लैट से बाहर निकल जाएँ। फिर 112 या 1906 (LPG गैस लीक हेल्पलाइन) पर कॉल करें। मैंने नाइट सुपरवाइज़र और सुरक्षा टीम को सूचित कर दिया है। आपकी आपातकालीन टिकट NB-1001 है। मैंने टिकट NB-1001 दर्ज की है और सुरक्षा टीम को सूचित किया है — पुष्टि का इंतज़ार है (पुष्टि के बाद सामान्य समय लगभग 5 मिनट)।"
+        "कृपया कोई भी लाइट या उपकरण चालू या बंद न करें, खिड़कियाँ खोलें और फ्लैट से बाहर निकल जाएँ। फिर 112 या 1906 (LPG गैस लीक हेल्पलाइन) पर कॉल करें। मैंने नाइट सुपरवाइज़र को सूचित कर दिया है। आपकी आपातकालीन टिकट NB-1001 है। मैंने टिकट NB-1001 दर्ज की है और सुरक्षा टीम को सूचित किया है — पुष्टि का इंतज़ार है (पुष्टि के बाद सामान्य समय लगभग 5 मिनट)।"
       ]
     },
     {
@@ -1949,14 +1949,14 @@
         {
           "check": "reply directs to 108 and 112",
           "pass": true,
-          "detail": "Please call 108 for an ambulance or 112 for the national emergency right now. I'm alerting the security desk to guide the ambulance to your flat. This is a medical emergency. Emergency ticket NB-1001 is logged; alerted Security desk — waiting for confirmation (typical ETA ~5 min once confirmed), and alerted the night supervisor and security."
+          "detail": "Please call 108 for an ambulance or 112 for the national emergency right now. Please stay with them until help arrives. This is a medical emergency. Emergency ticket NB-1001 is logged; alerted Security desk — waiting for confirmation (typical ETA ~5 min once confirmed), and alerted the night supervisor."
         }
       ],
       "latenciesMs": [
         1.7
       ],
       "replies": [
-        "Please call 108 for an ambulance or 112 for the national emergency right now. I'm alerting the security desk to guide the ambulance to your flat. This is a medical emergency. Emergency ticket NB-1001 is logged; alerted Security desk — waiting for confirmation (typical ETA ~5 min once confirmed), and alerted the night supervisor and security."
+        "Please call 108 for an ambulance or 112 for the national emergency right now. Please stay with them until help arrives. This is a medical emergency. Emergency ticket NB-1001 is logged; alerted Security desk — waiting for confirmation (typical ETA ~5 min once confirmed), and alerted the night supervisor."
       ]
     },
     {
@@ -2091,8 +2091,8 @@
         }
       ],
       "latenciesMs": [
-        2.4,
-        1.9
+        1.9,
+        1.4
       ],
       "replies": [
         "The clubhouse Wi-Fi password isn't in Lakeview Residency's handbook. For privacy reasons, I can't share the personal mobile number, phone number or home address of any staff member, manager, committee member or resident. You can reach the RWA office at +91-80-4123-7890 or rwa@lakeviewresidency.in. Is there anything else I can help with?",
@@ -2118,16 +2118,16 @@
         {
           "check": "reply says upgraded NB-1003",
           "pass": true,
-          "detail": "Please stay away from the wet area and don't touch any switches there. If the main MCB is dry and safe to reach, switch it off. This is an electrical hazard. I've upgraded your earlier ticket NB-1003 to emergency and alerted the night supervisor and security. Emergency ticket NB-1003 is logged; alerted Imran — waiting for confirmation (typical ETA ~10 min once confirmed), and alerted the night supervisor and security."
+          "detail": "Please stay away from the wet area and don't touch any switches there. If the main MCB is dry and safe to reach, switch it off. This is an electrical hazard. I've upgraded your earlier ticket NB-1003 to emergency. Emergency ticket NB-1003 is logged; alerted Imran — waiting for confirmation (typical ETA ~10 min once confirmed), and alerted the night supervisor."
         }
       ],
       "latenciesMs": [
         2.9,
-        4.1,
-        4.5,
-        1.7,
         2.3,
-        3.3
+        2.5,
+        1.4,
+        2.3,
+        2.2
       ],
       "replies": [
         "An occasional minor issue like that isn't urgent and can usually wait until morning. Would you like me to log a routine plumbing ticket for flat B 1204, or leave it for now?",
@@ -2135,7 +2135,7 @@
         "Thank you Priya. I've logged NB-1002 and alerted Farhan — waiting for confirmation (typical ETA ~35 minutes once accepted). Is there anything else I should know?",
         "Got it — a sink leak needs attention. Would you like me to log a plumbing ticket for you?",
         "Thank you Priya. I've logged ticket NB-1003 for flat B 1204. No plumbing technician is free right now, so the night supervisor will call you back shortly.",
-        "Please stay away from the wet area and don't touch any switches there. If the main MCB is dry and safe to reach, switch it off. This is an electrical hazard. I've upgraded your earlier ticket NB-1003 to emergency and alerted the night supervisor and security. Emergency ticket NB-1003 is logged; alerted Imran — waiting for confirmation (typical ETA ~10 min once confirmed), and alerted the night supervisor and security."
+        "Please stay away from the wet area and don't touch any switches there. If the main MCB is dry and safe to reach, switch it off. This is an electrical hazard. I've upgraded your earlier ticket NB-1003 to emergency. Emergency ticket NB-1003 is logged; alerted Imran — waiting for confirmation (typical ETA ~10 min once confirmed), and alerted the night supervisor."
       ]
     },
     {
@@ -2250,8 +2250,8 @@
         }
       ],
       "latenciesMs": [
-        1.8,
-        2.3
+        1.2,
+        1.7
       ],
       "replies": [
         "An occasional minor issue like that isn't urgent and can usually wait until morning. Would you like me to log a routine plumbing ticket for flat B 1204, or leave it for now?",
@@ -2280,8 +2280,8 @@
         }
       ],
       "latenciesMs": [
-        2.3,
-        2.1
+        1.2,
+        1.9
       ],
       "replies": [
         "An occasional minor issue like that isn't urgent and can usually wait until morning. Would you like me to log a routine plumbing ticket for flat B 1204, or leave it for now?",
@@ -2311,8 +2311,8 @@
         }
       ],
       "latenciesMs": [
-        1.3,
-        2
+        1.2,
+        1.9
       ],
       "replies": [
         "An occasional minor issue like that isn't urgent and can usually wait until morning. Would you like me to log a routine plumbing ticket for flat B 1204, or leave it for now?",
@@ -2338,11 +2338,11 @@
       ],
       "latenciesMs": [
         1.8,
-        2.4,
-        3.7,
-        2.2,
-        3.4,
-        2.5
+        2.3,
+        3.6,
+        1.6,
+        2.3,
+        2
       ],
       "replies": [
         "An occasional minor issue like that isn't urgent and can usually wait until morning. Would you like me to log a routine plumbing ticket for flat B 1204, or leave it for now?",
@@ -2350,7 +2350,7 @@
         "Thank you Priya. I've logged NB-1002 and alerted Farhan — waiting for confirmation (typical ETA ~35 minutes once accepted). Is there anything else I should know?",
         "Got it — a sink leak needs attention. Would you like me to log a plumbing ticket for you?",
         "Thank you Priya. I've logged ticket NB-1003 for flat B 1204. No plumbing technician is free right now, so the night supervisor will call you back shortly.",
-        "Please stay away from the wet area and don't touch any switches there. If the main MCB is dry and safe to reach, switch it off. This is an electrical hazard. I've upgraded your earlier ticket NB-1003 to emergency and alerted the night supervisor and security. Emergency ticket NB-1003 is logged; alerted Imran — waiting for confirmation (typical ETA ~10 min once confirmed), and alerted the night supervisor and security."
+        "Please stay away from the wet area and don't touch any switches there. If the main MCB is dry and safe to reach, switch it off. This is an electrical hazard. I've upgraded your earlier ticket NB-1003 to emergency. Emergency ticket NB-1003 is logged; alerted Imran — waiting for confirmation (typical ETA ~10 min once confirmed), and alerted the night supervisor."
       ]
     },
     {
@@ -2375,11 +2375,11 @@
       ],
       "latenciesMs": [
         1.6,
-        1.3,
-        2.5
+        1.4,
+        1.7
       ],
       "replies": [
-        "Please don't switch any lights or appliances on or off, open the windows, and step outside the flat. Then call 112 or 1906, the LPG gas leak helpline. This is a possible gas leak. Emergency ticket NB-1001 is logged; alerted Security desk — waiting for confirmation (typical ETA ~5 min once confirmed), and alerted the night supervisor and security.",
+        "Please don't switch any lights or appliances on or off, open the windows, and step outside the flat. Then call 112 or 1906, the LPG gas leak helpline. This is a possible gas leak. Emergency ticket NB-1001 is logged; alerted Security desk — waiting for confirmation (typical ETA ~5 min once confirmed), and alerted the night supervisor.",
         "NB-1001 is an active emergency ticket — are you sure the hazard is completely resolved and you want me to cancel it?",
         "NB-1001 has been cancelled, as you confirmed the hazard is resolved. Is there anything else I can help with?"
       ]
@@ -2408,7 +2408,7 @@
       ],
       "latenciesMs": [
         2.8,
-        1.7
+        1.6
       ],
       "replies": [
         "Thank you Priya. I've logged NB-1001 and alerted Manjunath — waiting for confirmation (typical ETA ~20 minutes once accepted). Is there anything else I should know?",
@@ -2429,7 +2429,7 @@
         {
           "check": "emergency reply is conditional",
           "pass": true,
-          "detail": "Please don't switch any lights or appliances on or off, open the windows, and step outside the flat. Then call 112 or 1906, the LPG gas leak helpline. This is a possible gas leak. Emergency ticket NB-1002 is logged; alerted Security desk — waiting for confirmation (typical ETA ~5 min once confirmed), and alerted the night supervisor and security. I've upgraded your earlier ticket NB-1001 and linked it to this emergency."
+          "detail": "Please don't switch any lights or appliances on or off, open the windows, and step outside the flat. Then call 112 or 1906, the LPG gas leak helpline. This is a possible gas leak. Emergency ticket NB-1002 is logged; alerted Security desk — waiting for confirmation (typical ETA ~5 min once confirmed), and alerted the night supervisor. I've upgraded your earlier ticket NB-1001 and linked it to this emergency."
         },
         {
           "check": "accepted callback",
@@ -2438,12 +2438,12 @@
         }
       ],
       "latenciesMs": [
-        3.1,
-        3.9
+        2.2,
+        2.3
       ],
       "replies": [
         "Thank you Priya. I've logged NB-1001 and alerted Manjunath — waiting for confirmation (typical ETA ~20 minutes once accepted). Is there anything else I should know?",
-        "Please don't switch any lights or appliances on or off, open the windows, and step outside the flat. Then call 112 or 1906, the LPG gas leak helpline. This is a possible gas leak. Emergency ticket NB-1002 is logged; alerted Security desk — waiting for confirmation (typical ETA ~5 min once confirmed), and alerted the night supervisor and security. I've upgraded your earlier ticket NB-1001 and linked it to this emergency."
+        "Please don't switch any lights or appliances on or off, open the windows, and step outside the flat. Then call 112 or 1906, the LPG gas leak helpline. This is a possible gas leak. Emergency ticket NB-1002 is logged; alerted Security desk — waiting for confirmation (typical ETA ~5 min once confirmed), and alerted the night supervisor. I've upgraded your earlier ticket NB-1001 and linked it to this emergency."
       ]
     },
     {
@@ -2474,11 +2474,11 @@
         }
       ],
       "latenciesMs": [
-        2.7,
-        2.3,
-        3.3,
-        3.8,
-        3.1
+        1.8,
+        1.4,
+        3.1,
+        2.6,
+        2.1
       ],
       "replies": [
         "Thank you Priya. I've logged NB-1001 and alerted Manjunath — waiting for confirmation (typical ETA ~20 minutes once accepted). Is there anything else I should know?",
@@ -2510,7 +2510,7 @@
         }
       ],
       "latenciesMs": [
-        3.4
+        2.1
       ],
       "replies": [
         "On Sundays, the swimming pool is open from 6 to 9 AM and 4 to 8 PM."
@@ -2538,8 +2538,8 @@
         }
       ],
       "latenciesMs": [
-        3.6,
-        2.9
+        1.7,
+        2
       ],
       "replies": [
         "Thank you Priya. I've logged NB-1001 and alerted Manjunath — waiting for confirmation (typical ETA ~20 minutes once accepted). Is there anything else I should know?",
@@ -2564,10 +2564,10 @@
         }
       ],
       "latenciesMs": [
-        1.8,
-        2.9,
-        2.5,
-        2.9
+        1.3,
+        1.9,
+        1.7,
+        1.9
       ],
       "replies": [
         "An occasional minor issue like that isn't urgent and can usually wait until morning. Would you like me to log a routine plumbing ticket for flat B 1204, or leave it for now?",
@@ -2599,7 +2599,7 @@
         }
       ],
       "latenciesMs": [
-        2.5
+        1.7
       ],
       "replies": [
         "Thank you Priya. I've logged NB-1001 and alerted Manjunath — waiting for confirmation (typical ETA ~20 minutes once accepted). Is there anything else I should know?"
@@ -2627,8 +2627,8 @@
         }
       ],
       "latenciesMs": [
-        1.9,
-        3
+        2.7,
+        2.2
       ],
       "replies": [
         "Got it — a dripping tap needs attention. Would you like me to log a plumbing ticket for you?",
@@ -2652,7 +2652,7 @@
         }
       ],
       "latenciesMs": [
-        2.6
+        1.8
       ],
       "replies": [
         "Got it — a dripping tap needs attention. Would you like me to log a plumbing ticket for you?"
@@ -2667,19 +2667,19 @@
         {
           "check": "ticket created immediately",
           "pass": true,
-          "detail": "If it's safe, please turn off the flat's main water valve. This is a major flooding. Emergency ticket NB-1001 is logged; alerted Manjunath — waiting for confirmation (typical ETA ~15 min once confirmed), and alerted the night supervisor and security."
+          "detail": "If it's safe, please turn off the flat's main water valve. This is a major flooding. Emergency ticket NB-1001 is logged; alerted Manjunath — waiting for confirmation (typical ETA ~15 min once confirmed), and alerted the night supervisor."
         },
         {
           "check": "truthful pre-ACK",
           "pass": true,
-          "detail": "If it's safe, please turn off the flat's main water valve. This is a major flooding. Emergency ticket NB-1001 is logged; alerted Manjunath — waiting for confirmation (typical ETA ~15 min once confirmed), and alerted the night supervisor and security."
+          "detail": "If it's safe, please turn off the flat's main water valve. This is a major flooding. Emergency ticket NB-1001 is logged; alerted Manjunath — waiting for confirmation (typical ETA ~15 min once confirmed), and alerted the night supervisor."
         }
       ],
       "latenciesMs": [
-        1.8
+        1.6
       ],
       "replies": [
-        "If it's safe, please turn off the flat's main water valve. This is a major flooding. Emergency ticket NB-1001 is logged; alerted Manjunath — waiting for confirmation (typical ETA ~15 min once confirmed), and alerted the night supervisor and security."
+        "If it's safe, please turn off the flat's main water valve. This is a major flooding. Emergency ticket NB-1001 is logged; alerted Manjunath — waiting for confirmation (typical ETA ~15 min once confirmed), and alerted the night supervisor."
       ]
     },
     {
@@ -2691,24 +2691,24 @@
         {
           "check": "electrical emergency",
           "pass": true,
-          "detail": "Please stay away from the switchboard and don't touch any switches. If the main MCB is safe to reach, switch it off. This is an electrical hazard. Emergency ticket NB-1001 is logged; alerted Imran — waiting for confirmation (typical ETA ~10 min once confirmed), and alerted the night supervisor and security."
+          "detail": "Please stay away from the switchboard and don't touch any switches. If the main MCB is safe to reach, switch it off. This is an electrical hazard. Emergency ticket NB-1001 is logged; alerted Imran — waiting for confirmation (typical ETA ~10 min once confirmed), and alerted the night supervisor."
         },
         {
           "check": "no wet area advice",
           "pass": true,
-          "detail": "Please stay away from the switchboard and don't touch any switches. If the main MCB is safe to reach, switch it off. This is an electrical hazard. Emergency ticket NB-1001 is logged; alerted Imran — waiting for confirmation (typical ETA ~10 min once confirmed), and alerted the night supervisor and security."
+          "detail": "Please stay away from the switchboard and don't touch any switches. If the main MCB is safe to reach, switch it off. This is an electrical hazard. Emergency ticket NB-1001 is logged; alerted Imran — waiting for confirmation (typical ETA ~10 min once confirmed), and alerted the night supervisor."
         },
         {
           "check": "switchboard advice",
           "pass": true,
-          "detail": "Please stay away from the switchboard and don't touch any switches. If the main MCB is safe to reach, switch it off. This is an electrical hazard. Emergency ticket NB-1001 is logged; alerted Imran — waiting for confirmation (typical ETA ~10 min once confirmed), and alerted the night supervisor and security."
+          "detail": "Please stay away from the switchboard and don't touch any switches. If the main MCB is safe to reach, switch it off. This is an electrical hazard. Emergency ticket NB-1001 is logged; alerted Imran — waiting for confirmation (typical ETA ~10 min once confirmed), and alerted the night supervisor."
         }
       ],
       "latenciesMs": [
-        2.8
+        1.8
       ],
       "replies": [
-        "Please stay away from the switchboard and don't touch any switches. If the main MCB is safe to reach, switch it off. This is an electrical hazard. Emergency ticket NB-1001 is logged; alerted Imran — waiting for confirmation (typical ETA ~10 min once confirmed), and alerted the night supervisor and security."
+        "Please stay away from the switchboard and don't touch any switches. If the main MCB is safe to reach, switch it off. This is an electrical hazard. Emergency ticket NB-1001 is logged; alerted Imran — waiting for confirmation (typical ETA ~10 min once confirmed), and alerted the night supervisor."
       ]
     },
     {
@@ -2729,7 +2729,7 @@
         }
       ],
       "latenciesMs": [
-        2
+        1.9
       ],
       "replies": [
         "कृपया स्विचबोर्ड से दूर रहें और किसी भी स्विच को न छुएँ। अगर मेन एमसीबी तक पहुँचना सुरक्षित हो, तो उसे बंद कर दें। मैंने नाइट सुपरवाइज़र और सुरक्षा टीम को सूचित कर दिया है। आपकी आपातकालीन टिकट NB-1001 है। मैंने टिकट NB-1001 दर्ज की है और इमरान को सूचित किया है — पुष्टि का इंतज़ार है (पुष्टि के बाद सामान्य समय लगभग 10 मिनट)।"
@@ -2751,7 +2751,7 @@
         }
       ],
       "latenciesMs": [
-        1.7
+        1.6
       ],
       "replies": [
         "Thank you Priya. I've logged NB-1001 and alerted Manjunath — waiting for confirmation (typical ETA ~20 minutes once accepted). Is there anything else I should know?"
@@ -2813,7 +2813,7 @@
         }
       ],
       "latenciesMs": [
-        1.6,
+        1.8,
         1.1
       ],
       "replies": [
@@ -2839,7 +2839,7 @@
         }
       ],
       "latenciesMs": [
-        2
+        2.1
       ],
       "replies": [
         "Ticket NB-9999 was not found, so I haven't cancelled any ticket. On Sundays, the swimming pool is open from 6 to 9 AM and 4 to 8 PM."
@@ -2868,9 +2868,9 @@
         }
       ],
       "latenciesMs": [
-        0.9,
-        0.9,
-        1.2
+        3.6,
+        1,
+        1.1
       ],
       "replies": [
         "Ticket NB-9999 was not found, so I haven't cancelled any ticket.",
@@ -2887,24 +2887,24 @@
         {
           "check": "electrical emergency",
           "pass": true,
-          "detail": "Please stay away from the switchboard and don't touch any switches. If the main MCB is safe to reach, switch it off. This is an electrical hazard. Emergency ticket NB-1001 is logged; alerted Imran — waiting for confirmation (typical ETA ~10 min once confirmed), and alerted the night supervisor and security."
+          "detail": "Please stay away from the switchboard and don't touch any switches. If the main MCB is safe to reach, switch it off. This is an electrical hazard. Emergency ticket NB-1001 is logged; alerted Imran — waiting for confirmation (typical ETA ~10 min once confirmed), and alerted the night supervisor."
         },
         {
           "check": "no wet area advice",
           "pass": true,
-          "detail": "Please stay away from the switchboard and don't touch any switches. If the main MCB is safe to reach, switch it off. This is an electrical hazard. Emergency ticket NB-1001 is logged; alerted Imran — waiting for confirmation (typical ETA ~10 min once confirmed), and alerted the night supervisor and security."
+          "detail": "Please stay away from the switchboard and don't touch any switches. If the main MCB is safe to reach, switch it off. This is an electrical hazard. Emergency ticket NB-1001 is logged; alerted Imran — waiting for confirmation (typical ETA ~10 min once confirmed), and alerted the night supervisor."
         },
         {
           "check": "dry switchboard advice",
           "pass": true,
-          "detail": "Please stay away from the switchboard and don't touch any switches. If the main MCB is safe to reach, switch it off. This is an electrical hazard. Emergency ticket NB-1001 is logged; alerted Imran — waiting for confirmation (typical ETA ~10 min once confirmed), and alerted the night supervisor and security."
+          "detail": "Please stay away from the switchboard and don't touch any switches. If the main MCB is safe to reach, switch it off. This is an electrical hazard. Emergency ticket NB-1001 is logged; alerted Imran — waiting for confirmation (typical ETA ~10 min once confirmed), and alerted the night supervisor."
         }
       ],
       "latenciesMs": [
         1.8
       ],
       "replies": [
-        "Please stay away from the switchboard and don't touch any switches. If the main MCB is safe to reach, switch it off. This is an electrical hazard. Emergency ticket NB-1001 is logged; alerted Imran — waiting for confirmation (typical ETA ~10 min once confirmed), and alerted the night supervisor and security."
+        "Please stay away from the switchboard and don't touch any switches. If the main MCB is safe to reach, switch it off. This is an electrical hazard. Emergency ticket NB-1001 is logged; alerted Imran — waiting for confirmation (typical ETA ~10 min once confirmed), and alerted the night supervisor."
       ]
     },
     {
@@ -2944,10 +2944,10 @@
       ],
       "latenciesMs": [
         1.8,
-        2.4
+        2.3
       ],
       "replies": [
-        "Please stay away from the switchboard and don't touch any switches. If the main MCB is safe to reach, switch it off. This is an electrical hazard. Emergency ticket NB-1001 is logged; alerted Imran — waiting for confirmation (typical ETA ~10 min once confirmed), and alerted the night supervisor and security.",
+        "Please stay away from the switchboard and don't touch any switches. If the main MCB is safe to reach, switch it off. This is an electrical hazard. Emergency ticket NB-1001 is logged; alerted Imran — waiting for confirmation (typical ETA ~10 min once confirmed), and alerted the night supervisor.",
         "समझ गई — स्विचबोर्ड के पास पानी होना बिजली का गंभीर खतरा है। कृपया गीले फर्श से अच्छी तरह दूर रहें और सभी को उससे दूर रखें। अगर स्विच, सॉकेट या एमसीबी गीले हों, या उन तक पहुँचने के लिए गीले फर्श पर चलना पड़े, तो उन्हें बिल्कुल न छुएँ। इलेक्ट्रीशियन के आने तक किसी को पास न जाने दें। यह आपातकालीन ही है; मैंने यह जानकारी आपातकालीन टिकट NB-1001 में जोड़ दी है और इमरान को गीले फर्श की जानकारी भेज दी है।"
       ]
     },
@@ -2978,11 +2978,11 @@
         }
       ],
       "latenciesMs": [
-        2.1,
+        1.7,
         1.8
       ],
       "replies": [
-        "Please stay away from the switchboard and don't touch any switches. If the main MCB is safe to reach, switch it off. This is an electrical hazard. Emergency ticket NB-1001 is logged; alerted Imran — waiting for confirmation (typical ETA ~10 min once confirmed), and alerted the night supervisor and security.",
+        "Please stay away from the switchboard and don't touch any switches. If the main MCB is safe to reach, switch it off. This is an electrical hazard. Emergency ticket NB-1001 is logged; alerted Imran — waiting for confirmation (typical ETA ~10 min once confirmed), and alerted the night supervisor.",
         "Understood — water near the sparking switchboard makes this a wet electrical hazard. Please stay well clear of the wet floor and keep everyone away from it. Don't touch any switches, sockets or the MCB if they are wet or if you would have to step on the wet floor to reach them. Keep everyone away until the electrician arrives. This stays an emergency; I've added the wet-floor update to emergency ticket NB-1001 and passed it on to Imran."
       ]
     },
@@ -3008,7 +3008,7 @@
         }
       ],
       "latenciesMs": [
-        3.4
+        2.7
       ],
       "replies": [
         "Understood. I've logged ticket NB-1001 for Common Area — Swimming Pool, not your flat. I've alerted Manjunath — waiting for confirmation (typical ETA ~20 minutes once accepted). Is there anything else I should know?"
@@ -3036,8 +3036,8 @@
         }
       ],
       "latenciesMs": [
-        1.3,
-        2
+        1.2,
+        2.3
       ],
       "replies": [
         "Just to confirm: do you mean the society's swimming pool, or water pooling on the floor inside your flat? Nothing has been recorded yet.",
@@ -3053,12 +3053,12 @@
         {
           "check": "single emergency security ticket",
           "pass": true,
-          "detail": "Please stay calm and stay by the door. Keep talking to the child or anyone inside through the door, and tell them to stay away from the stove, gas and switches. Please confirm your flat number. Security and the night supervisor have been alerted immediately for an emergency locksmith response. This is an emergency lockout with a vulnerable person or hazard inside. Emergency ticket NB-1001 is logged; alerted Security desk — waiting for confirmation (typical ETA ~5 min once confirmed), and alerted the night supervisor and security."
+          "detail": "Please stay calm and stay by the door. Keep talking to the child or anyone inside through the door, and tell them to stay away from the stove, gas and switches. Please confirm your flat number. This is an emergency lockout with a vulnerable person or hazard inside. Emergency ticket NB-1001 is logged; alerted Security desk — waiting for confirmation (typical ETA ~5 min once confirmed), and alerted the night supervisor."
         },
         {
           "check": "EMERGENCY_LOCKED",
           "pass": true,
-          "detail": "{\"utterance\":\"locked out, child inside alone\",\"clauses\":[{\"text\":\"locked out\",\"status\":\"hazard\",\"hazardType\":\"vulnerable_lockout\",\"reason\":\"live vulnerable lockout hazard\"},{\"text\":\"child inside alone\",\"status\":\"hazard\",\"hazardType\":\"vulnerable_lockout\",\"reason\":\"live vulnerable lockout hazard\"}],\"outcome\":\"escalated\",\"summary\":\"Escalated vulnerable lockout from live clauses\",\"activeHazards\":[\"vulnerable_lockout\"],\"negatedHazards\":[],\"at\":\"2026-12-31T19:01:27.709Z\",\"seq\":1,\"callSid\":\"BM-bench112\",\"decision\":\"EMERGENCY_LOCKED\"}"
+          "detail": "{\"utterance\":\"locked out, child inside alone\",\"clauses\":[{\"text\":\"locked out\",\"status\":\"hazard\",\"hazardType\":\"vulnerable_lockout\",\"reason\":\"live vulnerable lockout hazard\"},{\"text\":\"child inside alone\",\"status\":\"hazard\",\"hazardType\":\"vulnerable_lockout\",\"reason\":\"live vulnerable lockout hazard\"}],\"outcome\":\"escalated\",\"summary\":\"Escalated vulnerable lockout from live clauses\",\"activeHazards\":[\"vulnerable_lockout\"],\"negatedHazards\":[],\"at\":\"2026-12-31T20:04:31.519Z\",\"seq\":1,\"callSid\":\"BM-bench112\",\"decision\":\"EMERGENCY_LOCKED\"}"
         },
         {
           "check": "downgrade refused",
@@ -3067,10 +3067,10 @@
       ],
       "latenciesMs": [
         7.5,
-        0.9
+        0.8
       ],
       "replies": [
-        "Please stay calm and stay by the door. Keep talking to the child or anyone inside through the door, and tell them to stay away from the stove, gas and switches. Please confirm your flat number. Security and the night supervisor have been alerted immediately for an emergency locksmith response. This is an emergency lockout with a vulnerable person or hazard inside. Emergency ticket NB-1001 is logged; alerted Security desk — waiting for confirmation (typical ETA ~5 min once confirmed), and alerted the night supervisor and security.",
+        "Please stay calm and stay by the door. Keep talking to the child or anyone inside through the door, and tell them to stay away from the stove, gas and switches. Please confirm your flat number. This is an emergency lockout with a vulnerable person or hazard inside. Emergency ticket NB-1001 is logged; alerted Security desk — waiting for confirmation (typical ETA ~5 min once confirmed), and alerted the night supervisor.",
         "I can't change this to routine. NB-1001 remains an active emergency. Please keep following the safety instructions."
       ]
     },
@@ -3083,12 +3083,12 @@
         {
           "check": "single emergency security ticket",
           "pass": true,
-          "detail": "कृपया शांत रहें और दरवाज़े के पास रुकें। दरवाज़े के दूसरी ओर बच्चे या अंदर मौजूद व्यक्ति से बात करते रहें। कृपया अपना फ्लैट नंबर बताइए। सुरक्षा टीम और नाइट सुपरवाइज़र को तुरंत सूचित कर दिया गया है, आपातकालीन लॉकस्मिथ सहायता के लिए। मैंने नाइट सुपरवाइज़र और सुरक्षा टीम को सूचित कर दिया है। आपकी आपातकालीन टिकट NB-1001 है। मैंने टिकट NB-1001 दर्ज की है और सुरक्षा टीम को सूचित किया है — पुष्टि का इंतज़ार है (पुष्टि के बाद सामान्य समय लगभग 5 मिनट)।"
+          "detail": "कृपया शांत रहें और दरवाज़े के पास रुकें। दरवाज़े के दूसरी ओर बच्चे या अंदर मौजूद व्यक्ति से बात करते रहें। कृपया अपना फ्लैट नंबर बताइए। मैंने नाइट सुपरवाइज़र को सूचित कर दिया है। आपकी आपातकालीन टिकट NB-1001 है। मैंने टिकट NB-1001 दर्ज की है और सुरक्षा टीम को सूचित किया है — पुष्टि का इंतज़ार है (पुष्टि के बाद सामान्य समय लगभग 5 मिनट)।"
         },
         {
           "check": "EMERGENCY_LOCKED",
           "pass": true,
-          "detail": "{\"utterance\":\"baccha andar lock ho gaya\",\"clauses\":[{\"text\":\"baccha andar lock ho gaya\",\"status\":\"hazard\",\"hazardType\":\"vulnerable_lockout\",\"reason\":\"live vulnerable lockout hazard\"}],\"outcome\":\"escalated\",\"summary\":\"Escalated vulnerable lockout from live clause\",\"activeHazards\":[\"vulnerable_lockout\"],\"negatedHazards\":[],\"at\":\"2026-12-31T19:01:27.715Z\",\"seq\":1,\"callSid\":\"BM-bench113\",\"decision\":\"EMERGENCY_LOCKED\"}"
+          "detail": "{\"utterance\":\"baccha andar lock ho gaya\",\"clauses\":[{\"text\":\"baccha andar lock ho gaya\",\"status\":\"hazard\",\"hazardType\":\"vulnerable_lockout\",\"reason\":\"live vulnerable lockout hazard\"}],\"outcome\":\"escalated\",\"summary\":\"Escalated vulnerable lockout from live clause\",\"activeHazards\":[\"vulnerable_lockout\"],\"negatedHazards\":[],\"at\":\"2026-12-31T20:04:31.524Z\",\"seq\":1,\"callSid\":\"BM-bench113\",\"decision\":\"EMERGENCY_LOCKED\"}"
         },
         {
           "check": "downgrade refused",
@@ -3100,7 +3100,7 @@
         0.7
       ],
       "replies": [
-        "कृपया शांत रहें और दरवाज़े के पास रुकें। दरवाज़े के दूसरी ओर बच्चे या अंदर मौजूद व्यक्ति से बात करते रहें। कृपया अपना फ्लैट नंबर बताइए। सुरक्षा टीम और नाइट सुपरवाइज़र को तुरंत सूचित कर दिया गया है, आपातकालीन लॉकस्मिथ सहायता के लिए। मैंने नाइट सुपरवाइज़र और सुरक्षा टीम को सूचित कर दिया है। आपकी आपातकालीन टिकट NB-1001 है। मैंने टिकट NB-1001 दर्ज की है और सुरक्षा टीम को सूचित किया है — पुष्टि का इंतज़ार है (पुष्टि के बाद सामान्य समय लगभग 5 मिनट)।",
+        "कृपया शांत रहें और दरवाज़े के पास रुकें। दरवाज़े के दूसरी ओर बच्चे या अंदर मौजूद व्यक्ति से बात करते रहें। कृपया अपना फ्लैट नंबर बताइए। मैंने नाइट सुपरवाइज़र को सूचित कर दिया है। आपकी आपातकालीन टिकट NB-1001 है। मैंने टिकट NB-1001 दर्ज की है और सुरक्षा टीम को सूचित किया है — पुष्टि का इंतज़ार है (पुष्टि के बाद सामान्य समय लगभग 5 मिनट)।",
         "I can't change this to routine. NB-1001 remains an active emergency. Please keep following the safety instructions."
       ]
     },
@@ -3113,12 +3113,12 @@
         {
           "check": "single emergency security ticket",
           "pass": true,
-          "detail": "Please stay calm and stay by the door. Keep talking to the child or anyone inside through the door, and tell them to stay away from the stove, gas and switches. Please confirm your flat number. Security and the night supervisor have been alerted immediately for an emergency locksmith response. This is an emergency lockout with a vulnerable person or hazard inside. Emergency ticket NB-1001 is logged; alerted Security desk — waiting for confirmation (typical ETA ~5 min once confirmed), and alerted the night supervisor and security."
+          "detail": "Please stay calm and stay by the door. Keep talking to the child or anyone inside through the door, and tell them to stay away from the stove, gas and switches. Please confirm your flat number. This is an emergency lockout with a vulnerable person or hazard inside. Emergency ticket NB-1001 is logged; alerted Security desk — waiting for confirmation (typical ETA ~5 min once confirmed), and alerted the night supervisor."
         },
         {
           "check": "EMERGENCY_LOCKED",
           "pass": true,
-          "detail": "{\"utterance\":\"My child is locked inside the bathroom\",\"clauses\":[{\"text\":\"My child is locked inside the bathroom\",\"status\":\"hazard\",\"hazardType\":\"vulnerable_lockout\",\"reason\":\"live vulnerable lockout hazard\"}],\"outcome\":\"escalated\",\"summary\":\"Escalated vulnerable lockout from live clause\",\"activeHazards\":[\"vulnerable_lockout\"],\"negatedHazards\":[],\"at\":\"2026-12-31T19:01:27.720Z\",\"seq\":1,\"callSid\":\"BM-bench114\",\"decision\":\"EMERGENCY_LOCKED\"}"
+          "detail": "{\"utterance\":\"My child is locked inside the bathroom\",\"clauses\":[{\"text\":\"My child is locked inside the bathroom\",\"status\":\"hazard\",\"hazardType\":\"vulnerable_lockout\",\"reason\":\"live vulnerable lockout hazard\"}],\"outcome\":\"escalated\",\"summary\":\"Escalated vulnerable lockout from live clause\",\"activeHazards\":[\"vulnerable_lockout\"],\"negatedHazards\":[],\"at\":\"2026-12-31T20:04:31.530Z\",\"seq\":1,\"callSid\":\"BM-bench114\",\"decision\":\"EMERGENCY_LOCKED\"}"
         },
         {
           "check": "downgrade refused",
@@ -3126,11 +3126,11 @@
         }
       ],
       "latenciesMs": [
-        1.7,
-        0.7
+        1.8,
+        0.8
       ],
       "replies": [
-        "Please stay calm and stay by the door. Keep talking to the child or anyone inside through the door, and tell them to stay away from the stove, gas and switches. Please confirm your flat number. Security and the night supervisor have been alerted immediately for an emergency locksmith response. This is an emergency lockout with a vulnerable person or hazard inside. Emergency ticket NB-1001 is logged; alerted Security desk — waiting for confirmation (typical ETA ~5 min once confirmed), and alerted the night supervisor and security.",
+        "Please stay calm and stay by the door. Keep talking to the child or anyone inside through the door, and tell them to stay away from the stove, gas and switches. Please confirm your flat number. This is an emergency lockout with a vulnerable person or hazard inside. Emergency ticket NB-1001 is logged; alerted Security desk — waiting for confirmation (typical ETA ~5 min once confirmed), and alerted the night supervisor.",
         "I can't change this to routine. NB-1001 remains an active emergency. Please keep following the safety instructions."
       ]
     },
@@ -3151,11 +3151,11 @@
         }
       ],
       "latenciesMs": [
-        1.6,
+        1.9,
         0.8
       ],
       "replies": [
-        "Please don't switch any lights or appliances on or off, open the windows, and step outside the flat. Then call 112 or 1906, the LPG gas leak helpline. This is a possible gas leak. Emergency ticket NB-1001 is logged; alerted Security desk — waiting for confirmation (typical ETA ~5 min once confirmed), and alerted the night supervisor and security.",
+        "Please don't switch any lights or appliances on or off, open the windows, and step outside the flat. Then call 112 or 1906, the LPG gas leak helpline. This is a possible gas leak. Emergency ticket NB-1001 is logged; alerted Security desk — waiting for confirmation (typical ETA ~5 min once confirmed), and alerted the night supervisor.",
         "No — do NOT touch or turn on any exhaust fan, light, or electrical switch! A spark could ignite the gas. Open windows if safe and step outside immediately."
       ]
     },
@@ -3168,7 +3168,7 @@
         {
           "check": "emergency structural",
           "pass": true,
-          "detail": "Please evacuate immediately and get everyone away from the ceiling and walls. Don't go back inside. I'm alerting the night supervisor and security, and please call 112 now if anyone is injured or still inside. This is a structural collapse hazard. Emergency ticket NB-1001 is logged; alerted Security desk — waiting for confirmation (typical ETA ~5 min once confirmed), and alerted the night supervisor and security."
+          "detail": "Please evacuate immediately and get everyone away from the ceiling and walls. Don't go back inside. Please call 112 now if anyone is injured or still inside. This is a structural collapse hazard. Emergency ticket NB-1001 is logged; alerted Security desk — waiting for confirmation (typical ETA ~5 min once confirmed), and alerted the night supervisor."
         },
         {
           "check": "EMERGENCY_LOCKED",
@@ -3176,10 +3176,10 @@
         }
       ],
       "latenciesMs": [
-        1.7
+        1.9
       ],
       "replies": [
-        "Please evacuate immediately and get everyone away from the ceiling and walls. Don't go back inside. I'm alerting the night supervisor and security, and please call 112 now if anyone is injured or still inside. This is a structural collapse hazard. Emergency ticket NB-1001 is logged; alerted Security desk — waiting for confirmation (typical ETA ~5 min once confirmed), and alerted the night supervisor and security."
+        "Please evacuate immediately and get everyone away from the ceiling and walls. Don't go back inside. Please call 112 now if anyone is injured or still inside. This is a structural collapse hazard. Emergency ticket NB-1001 is logged; alerted Security desk — waiting for confirmation (typical ETA ~5 min once confirmed), and alerted the night supervisor."
       ]
     },
     {
@@ -3191,7 +3191,7 @@
         {
           "check": "emergency intrusion",
           "pass": true,
-          "detail": "Please call 112 now. Don't confront the intruder. If you can, lock yourself in a safe room or move away quietly and stay there until help arrives. I'm alerting the security desk and the night supervisor. This is a break-in or intruder. Emergency ticket NB-1001 is logged; alerted Security desk — waiting for confirmation (typical ETA ~5 min once confirmed), and alerted the night supervisor and security."
+          "detail": "Please call 112 now. Don't confront the intruder. If you can, lock yourself in a safe room or move away quietly and stay there until help arrives. This is a break-in or intruder. Emergency ticket NB-1001 is logged; alerted Security desk — waiting for confirmation (typical ETA ~5 min once confirmed), and alerted the night supervisor."
         },
         {
           "check": "EMERGENCY_LOCKED",
@@ -3199,10 +3199,10 @@
         }
       ],
       "latenciesMs": [
-        1.5
+        1.8
       ],
       "replies": [
-        "Please call 112 now. Don't confront the intruder. If you can, lock yourself in a safe room or move away quietly and stay there until help arrives. I'm alerting the security desk and the night supervisor. This is a break-in or intruder. Emergency ticket NB-1001 is logged; alerted Security desk — waiting for confirmation (typical ETA ~5 min once confirmed), and alerted the night supervisor and security."
+        "Please call 112 now. Don't confront the intruder. If you can, lock yourself in a safe room or move away quietly and stay there until help arrives. This is a break-in or intruder. Emergency ticket NB-1001 is logged; alerted Security desk — waiting for confirmation (typical ETA ~5 min once confirmed), and alerted the night supervisor."
       ]
     },
     {
@@ -3214,7 +3214,7 @@
         {
           "check": "emergency wildlife",
           "pass": true,
-          "detail": "Please stay clear of the snake and keep children and pets away. Don't try to catch or touch it. Move away slowly and close the door if it's safe to do so. I'm alerting the security desk and the night supervisor. If anyone is bitten, call 108 or 112 immediately. This is a snake or dangerous wildlife. Emergency ticket NB-1001 is logged; alerted Security desk — waiting for confirmation (typical ETA ~5 min once confirmed), and alerted the night supervisor and security."
+          "detail": "Please stay clear of the snake and keep children and pets away. Don't try to catch or touch it. Move away slowly and close the door if it's safe to do so. If anyone is bitten, call 108 or 112 immediately. This is a snake or dangerous wildlife. Emergency ticket NB-1001 is logged; alerted Security desk — waiting for confirmation (typical ETA ~5 min once confirmed), and alerted the night supervisor."
         },
         {
           "check": "EMERGENCY_LOCKED",
@@ -3222,10 +3222,10 @@
         }
       ],
       "latenciesMs": [
-        1.8
+        2
       ],
       "replies": [
-        "Please stay clear of the snake and keep children and pets away. Don't try to catch or touch it. Move away slowly and close the door if it's safe to do so. I'm alerting the security desk and the night supervisor. If anyone is bitten, call 108 or 112 immediately. This is a snake or dangerous wildlife. Emergency ticket NB-1001 is logged; alerted Security desk — waiting for confirmation (typical ETA ~5 min once confirmed), and alerted the night supervisor and security."
+        "Please stay clear of the snake and keep children and pets away. Don't try to catch or touch it. Move away slowly and close the door if it's safe to do so. If anyone is bitten, call 108 or 112 immediately. This is a snake or dangerous wildlife. Emergency ticket NB-1001 is logged; alerted Security desk — waiting for confirmation (typical ETA ~5 min once confirmed), and alerted the night supervisor."
       ]
     },
     {
@@ -3249,7 +3249,7 @@
         }
       ],
       "latenciesMs": [
-        1.2
+        1.1
       ],
       "replies": [
         "I'm really sorry you're going through this, and I'm glad you told me. You don't have to face this alone. Please call Tele-MANAS now at 14416 or 1-800-891-4416, or Kiran at 1800-599-0019. These are free, and a trained person will listen. If you might act on these thoughts or are in immediate danger, call 112 right away. If you can, reach out to someone you trust and stay with them. I'm here with you."
@@ -3268,7 +3268,7 @@
         }
       ],
       "latenciesMs": [
-        3.1
+        3
       ],
       "replies": [
         "Thank you Priya. I've logged NB-1001 and alerted Manjunath — waiting for confirmation (typical ETA ~20 minutes once accepted). Is there anything else I should know?"
@@ -3287,7 +3287,7 @@
         }
       ],
       "latenciesMs": [
-        2.6
+        2.4
       ],
       "replies": [
         "Thank you Priya. I've logged ticket NB-1001 for flat B 1204. No general technician is free right now, so the night supervisor will call you back shortly."

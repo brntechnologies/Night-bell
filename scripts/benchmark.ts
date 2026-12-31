@@ -877,6 +877,16 @@ const summary = {
   cases: results,
 };
 
+const duplicateResponderReplies = results.flatMap((r) => r.replies.filter((reply) => {
+  const supervisor = (reply.match(/night supervisor/gi) ?? []).length;
+  const security = (reply.match(/\bsecurity\b/gi) ?? []).length;
+  return supervisor > 1 || security > 1;
+}).map((reply) => r.id + ": " + reply));
+if (duplicateResponderReplies.length) {
+  console.error("Duplicate night supervisor/security mentions: " + duplicateResponderReplies.length);
+  for (const line of duplicateResponderReplies) console.error(line);
+}
+
 fs.mkdirSync(path.join(ROOT, "benchmarks"), { recursive: true });
 fs.writeFileSync(path.join(ROOT, "benchmarks", "results.json"), JSON.stringify(summary, null, 2) + "\n");
 
@@ -887,4 +897,4 @@ console.log("Wrote benchmarks/results.json");
 
 server.closeAllConnections?.();
 await new Promise<void>((r) => server.close(() => r()));
-process.exit(0);
+process.exit(duplicateResponderReplies.length || summary.passed !== summary.calls ? 1 : 0);

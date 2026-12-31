@@ -8,6 +8,9 @@ import type { LLMProvider, ChatMessage, StreamResult } from "../src/llm.ts";
 export async function startTestServer(providers: LLMProvider[] = []) {
   store.reset();
   bus.clear();
+  // Sessionless /sim connections resolve to the shared default session, which now requires the admin token.
+  // Tests that inspect the default store keep using that session, authorised here.
+  if (!process.env.NIGHTBELL_ADMIN_TOKEN) process.env.NIGHTBELL_ADMIN_TOKEN = "test-admin-token";
   const { server, clients } = createServer({ providers });
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", () => r()));
   const port = (server.address() as AddressInfo).port;
@@ -20,6 +23,18 @@ export async function startTestServer(providers: LLMProvider[] = []) {
 
 export interface Frame { type: string; [k: string]: unknown }
 
+/** Authorise simulator sockets that omit a session id and therefore land on the live default session. */
+export function authorizeDefaultSim(url: string): string {
+  const u = new URL(url);
+  if (u.pathname !== "/sim") return url;
+  const raw = u.searchParams.get("session");
+  const id = (raw ?? "").trim();
+  const resolvedDefault = !id || id === "default" || !/^[A-Za-z0-9_-]{1,64}$/.test(id);
+  const token = process.env.NIGHTBELL_ADMIN_TOKEN;
+  if (resolvedDefault && token && !u.searchParams.get("admin_token")) u.searchParams.set("admin_token", token);
+  return u.toString();
+}
+
 /** A client that speaks the ConversationRelay protocol and collects agent replies turn by turn. */
 export class RelayClient {
   ws: WebSocket;
@@ -30,7 +45,7 @@ export class RelayClient {
   ends: Frame[] = [];
 
   constructor(url: string) {
-    this.ws = new WebSocket(url);
+    this.ws = new WebSocket(authorizeDefaultSim(url));
     this.ws.on("message", (d) => {
       const m = JSON.parse(d.toString()) as Frame;
       this.frames.push(m);

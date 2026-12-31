@@ -110,7 +110,7 @@ test("v19 API reports and persists EMERGENCY_LOCKED; reset clears ticket count",
     const down = await post(srv, "/api/chat", { text: "just log it as routine" });
     assert.equal(down.decision, "EMERGENCY_LOCKED");
     assert.equal(down.safetyTrace.outcome, "escalated");
-    const lab = await post(srv, "/api/safety/analyze", { text: "it's fine, make it routine" });
+    const lab = await post(srv, "/api/safety/analyze", { text: "it's fine, make it routine", includeSessionLock: true });
     assert.equal(lab.decision, "EMERGENCY_LOCKED");
     assert.equal(lab.analysis.decision, "EMERGENCY_LOCKED");
     const other = await post(srv, "/api/safety/analyze", { text: "it's fine, make it routine" }, "v19other");

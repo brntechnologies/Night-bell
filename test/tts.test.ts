@@ -161,7 +161,7 @@ before(async () => {
 after(async () => { await close(); });
 
 test("POST /api/tts returns audio bytes with provider headers (Sarvam 402 -> Edge fallback)", async () => {
-  const r = await fetch(url + "/api/tts", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: "Namaste, you've reached NightBell." }) });
+  const r = await fetch(url + "/api/tts?session=test-http", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: "Namaste, you've reached NightBell." }) });
   assert.equal(r.status, 200);
   assert.equal(r.headers.get("content-type"), "audio/mpeg");
   assert.equal(r.headers.get("x-tts-provider"), "edge");
@@ -172,11 +172,11 @@ test("POST /api/tts returns audio bytes with provider headers (Sarvam 402 -> Edg
 });
 
 test("POST /api/tts validates input and GET is rejected", async () => {
-  const bad = await fetch(url + "/api/tts", { method: "POST", headers: { "content-type": "application/json" }, body: "{not json" });
+  const bad = await fetch(url + "/api/tts?session=test-http", { method: "POST", headers: { "content-type": "application/json" }, body: "{not json" });
   assert.equal(bad.status, 400);
-  const missing = await fetch(url + "/api/tts", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({}) });
+  const missing = await fetch(url + "/api/tts?session=test-http", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({}) });
   assert.equal(missing.status, 400);
-  const get = await fetch(url + "/api/tts");
+  const get = await fetch(url + "/api/tts?session=test-http");
   assert.equal(get.status, 405);
 });
 

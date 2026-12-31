@@ -107,7 +107,7 @@ test("closed loop: REST ack endpoint and Twilio technician webhooks", async () =
     await c.say("Water is leaking from my bathroom tap.");
     await c.say("Yes, please log it");
     await sleep(30);
-    let state = await (await fetch(srv.url + "/api/state")).json() as any;
+    let state = await (await fetch(srv.url + "/api/state?session=default", { headers: { authorization: "Bearer " + (process.env.NIGHTBELL_ADMIN_TOKEN || "") } })).json() as any;
     const id = state.tickets[0].id;
     assert.equal(state.tickets[0].ackStatus, "pending_ack");
 
@@ -117,24 +117,24 @@ test("closed loop: REST ack endpoint and Twilio technician webhooks", async () =
 
     const decline = await (await fetch(srv.url + "/twilio/tech-ack?ticketId=" + id, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: "Digits=2" })).text();
     assert.match(decline, /declined/);
-    state = await (await fetch(srv.url + "/api/state")).json() as any;
+    state = await (await fetch(srv.url + "/api/state?session=default", { headers: { authorization: "Bearer " + (process.env.NIGHTBELL_ADMIN_TOKEN || "") } })).json() as any;
     assert.match(state.tickets[0].technicianName, /Farhan/);
 
-    const bad = await fetch(srv.url + "/api/tickets/" + id + "/ack", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "dance" }) });
+    const bad = await fetch(srv.url + "/api/tickets/" + id + "/ack?session=default", { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + (process.env.NIGHTBELL_ADMIN_TOKEN || "") }, body: JSON.stringify({ action: "dance" }) });
     assert.equal(bad.status, 400);
 
-    const accept = await fetch(srv.url + "/api/tickets/" + id + "/ack", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "accept" }) });
+    const accept = await fetch(srv.url + "/api/tickets/" + id + "/ack?session=default", { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + (process.env.NIGHTBELL_ADMIN_TOKEN || "") }, body: JSON.stringify({ action: "accept" }) });
     const body = await accept.json() as any;
     assert.equal(accept.status, 200);
     assert.equal(body.ticket.ackStatus, "accepted");
     assert.equal(body.ticket.status, "en_route");
     assert.equal(body.ticket.callbackStatus, "sent");
 
-    const missing = await fetch(srv.url + "/api/tickets/NB-9999/ack", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "accept" }) });
+    const missing = await fetch(srv.url + "/api/tickets/NB-9999/ack?session=default", { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + (process.env.NIGHTBELL_ADMIN_TOKEN || "") }, body: JSON.stringify({ action: "accept" }) });
     assert.equal(missing.status, 404);
 
     // No keypad input on the outbound call is treated as a timeout.
-    const c2setup = await fetch(srv.url + "/api/reset", { method: "POST" });
+    const c2setup = await fetch(srv.url + "/api/reset?session=default", { method: "POST", headers: { authorization: "Bearer " + (process.env.NIGHTBELL_ADMIN_TOKEN || "") } });
     assert.equal(c2setup.status, 200);
     c.close();
   } finally {

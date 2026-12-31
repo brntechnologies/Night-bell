@@ -59,9 +59,16 @@ function parseForm(body: string): Record<string, string> {
   return out;
 }
 
+/** Accept only http or https from X-Forwarded-Proto. Ignore forged or unexpected values. */
+export function forwardedProto(header: string | string[] | undefined): "http" | "https" {
+  const raw = Array.isArray(header) ? header[0] : header;
+  const first = String(raw ?? "").split(",")[0].trim().toLowerCase();
+  return first === "https" || first === "http" ? first : "http";
+}
+
 function publicBase(req: http.IncomingMessage): string {
   if (process.env.PUBLIC_BASE_URL) return process.env.PUBLIC_BASE_URL.replace(/\/$/, "");
-  const proto = (req.headers["x-forwarded-proto"] as string) || "http";
+  const proto = forwardedProto(req.headers["x-forwarded-proto"]);
   return proto + "://" + (req.headers.host ?? "localhost");
 }
 
@@ -130,17 +137,21 @@ function allowRate(req: http.IncomingMessage, kind: "chat" | "outbound"): boolea
   return true;
 }
 
-function adminTokenFrom(req: http.IncomingMessage, url: URL): boolean {
+function adminTokenFrom(req: http.IncomingMessage, url: URL, allowQuery = false): boolean {
   const expected = process.env.NIGHTBELL_ADMIN_TOKEN;
   if (!expected || !expected.trim()) return false;
   if (isOutboundAdminAuthorized(req.headers)) return true;
+  // Query-string tokens can leak through logs and browser history. Accept ?admin_token=
+  // only where the browser cannot send headers: GET /events (EventSource) and the /sim WebSocket.
+  if (!allowQuery) return false;
   const q = url.searchParams.get("admin_token");
   if (!q) return false;
   return isOutboundAdminAuthorized({ authorization: "Bearer " + q });
 }
 
+/** True when the request resolves onto the shared live Twilio session, including omitted, empty, or invalid ids. */
 function targetsDefaultSession(url: URL): boolean {
-  return url.searchParams.get("session") === "default";
+  return cleanSessionId(url.searchParams.get("session")) === "default";
 }
 
 const DEFAULT_SESSION_PATHS = new Set(["/api/state", "/events", "/api/reset", "/api/chat", "/api/demo/start", "/api/demo/run", "/api/safety/analyze", "/api/tts"]);
@@ -149,7 +160,8 @@ function defaultSessionBlocked(req: http.IncomingMessage, url: URL, p: string): 
   if (!targetsDefaultSession(url)) return false;
   const ack = /^\/api\/tickets\/[^/]+\/ack$/.test(p);
   if (!DEFAULT_SESSION_PATHS.has(p) && !ack && p !== "/sim") return false;
-  return !adminTokenFrom(req, url);
+  const allowQuery = req.method === "GET" && p === "/events";
+  return !adminTokenFrom(req, url, allowQuery);
 }
 
 export function createServer(opts: ServerOptions = {}) {
@@ -157,6 +169,10 @@ export function createServer(opts: ServerOptions = {}) {
   const providers = opts.providers ?? selectProviders();
 
   const server = http.createServer(async (req, res) => {
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("X-Frame-Options", "DENY");
+    res.setHeader("Referrer-Policy", "no-referrer");
+    res.setHeader("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; media-src 'self' blob:; connect-src 'self' ws: wss:; frame-ancestors 'none'; base-uri 'self'; object-src 'none'");
     const url = new URL(req.url ?? "/", "http://localhost");
     const p = url.pathname;
     if (defaultSessionBlocked(req, url, p)) {
@@ -175,7 +191,8 @@ export function createServer(opts: ServerOptions = {}) {
     const ops = getOps(cleanSessionId(url.searchParams.get("session")));
     try {
       await runInSession(ops, () => handleHttp(req, res, url, p, ops));
-    } catch {
+    } catch (err) {
+      console.error(JSON.stringify({ level: "error", msg: "unexpected server error", error: err instanceof Error ? err.message : String(err) }));
       if (!res.headersSent) json(res, 500, { ok: false, error: "internal error" });
     }
   });
@@ -188,7 +205,7 @@ export function createServer(opts: ServerOptions = {}) {
         res.writeHead(200, { "content-type": "text/xml; charset=utf-8" });
         const from = String(params.From ?? url.searchParams.get("From") ?? "");
         const resident = store.findResidentByPhone(from);
-        res.end(relayTwiml(wsUrlFor(req), { language: resident?.language ?? "en-IN", welcomeGreeting: resident?.language === "hi-IN" ? new AgentSession({ callSid: "welcome", callerPhone: from, providers: [] }).greeting() : undefined }));
+        res.end(relayTwiml(wsUrlFor(req), { language: resident?.language ?? "en-IN", welcomeGreeting: resident ? new AgentSession({ callSid: "welcome", callerPhone: from, providers: [] }).greeting() : undefined }));
         return;
       }
 
@@ -287,7 +304,7 @@ export function createServer(opts: ServerOptions = {}) {
         let sessionContext: string | undefined;
         const activeElectrical = store.tickets.find((t) => isActiveTicket(t) && (t.priority === "emergency" || Boolean(t.emergencyType))
           && (t.emergencyType === "electrical_hazard" || t.safetyFlags.includes("electrical_hazard")));
-        if (!hits.length && activeElectrical && mentionsAffirmedWetness(text)) {
+        if (body?.includeSessionLock === true && !hits.length && activeElectrical && mentionsAffirmedWetness(text)) {
           decision = "EMERGENCY_LOCKED";
           sessionContext = "water reported near active electrical emergency " + activeElectrical.id;
           analysis.outcome = "escalated";
@@ -298,7 +315,12 @@ export function createServer(opts: ServerOptions = {}) {
         // v19: every analysis made while this session has an active emergency reports the same locked guardrail.
         const activeEmergencies = store.activeEmergencyTickets();
         const activeEmergency = activeEmergencies[0];
-        const sessionLocked = Boolean(activeEmergency || store.pendingSafetyHazards.length);
+        const activeCallLocked = Boolean(activeEmergency || store.pendingSafetyHazards.length);
+        // v22: Guardrail Lab is stateless by default so a judge testing a negated phrase is not shown
+        // the active call's EMERGENCY_LOCKED. Pass includeSessionLock: true to inspect the live-call lock.
+        const includeSessionLock = body?.includeSessionLock === true;
+        const sessionLocked = includeSessionLock && activeCallLocked;
+        if (!includeSessionLock) sessionContext = undefined;
         if (sessionLocked) {
           decision = "EMERGENCY_LOCKED";
           if (!hits.length) {
@@ -318,6 +340,7 @@ export function createServer(opts: ServerOptions = {}) {
         return json(res, 200, { ok: true, decision, analysis, hits, routingText: routed,
           trade: sessionContext ? "electrical" : retained && activeEmergency ? activeEmergency.trade : trade,
           priority: retained ? "emergency" : priority, ms,
+          ...(activeCallLocked ? { activeCallLocked: true } : {}),
           ...(sessionContext ? { sessionContext } : retained ? { sessionContext: analysis.summary } : {}) });
       }
 
@@ -456,7 +479,8 @@ export function createServer(opts: ServerOptions = {}) {
 
       json(res, 404, { ok: false, error: "not found" });
     } catch (err: any) {
-      json(res, 500, { ok: false, error: "internal error" });
+      console.error(JSON.stringify({ level: "error", msg: "unexpected request error", error: err instanceof Error ? err.message : String(err) }));
+      if (!res.headersSent) json(res, 500, { ok: false, error: "internal error" });
     }
   }
 
@@ -470,7 +494,7 @@ export function createServer(opts: ServerOptions = {}) {
       socket.destroy();
       return;
     }
-    if (url.pathname === "/sim" && url.searchParams.get("session") === "default" && !adminTokenFrom(req, url)) {
+    if (url.pathname === "/sim" && cleanSessionId(url.searchParams.get("session")) === "default" && !adminTokenFrom(req, url, true)) {
       socket.write("HTTP/1.1 401 Unauthorized\r\n\r\n");
       socket.destroy();
       return;

@@ -359,12 +359,12 @@ test("v14 #5: server ignores a stale dashboard acknowledgement after rerouting",
     const s = new AgentSession({ callSid: "http", callerPhone: PRIYA, providers: [] });
     await book(s);
     const post = async (body: unknown) => {
-      const r = await fetch(srv.url + "/api/tickets/NB-1001/ack", {
-        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+      const r = await fetch(srv.url + "/api/tickets/NB-1001/ack?session=default", {
+        method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + (process.env.NIGHTBELL_ADMIN_TOKEN || "") }, body: JSON.stringify(body),
       });
       return { status: r.status, data: await r.json() as any };
     };
-    const state = await (await fetch(srv.url + "/api/state")).json() as any;
+    const state = await (await fetch(srv.url + "/api/state?session=default", { headers: { authorization: "Bearer " + (process.env.NIGHTBELL_ADMIN_TOKEN || "") } })).json() as any;
     const current = state.tickets.find((t: any) => t.id === "NB-1001");
     const body = { action: "timeout", expectedAttempt: current.dispatchAttempts, expectedTechnicianId: current.technicianId, expectedEpoch: state.epoch };
     const first = await post(body);

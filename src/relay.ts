@@ -8,7 +8,7 @@ import { bus } from "./events.ts";
 import type { LLMProvider } from "./llm.ts";
 import { store } from "./store.ts";
 import { getOps, runInSession, type OpsSession } from "./sessions.ts";
-import { formatTicketsForSpeech, naturalNames } from "./speech.ts";
+import { formatFlatsForSpeech, formatTicketsForSpeech, naturalNames } from "./speech.ts";
 import { WELCOME } from "./twiml.ts";
 
 export interface Transport {
@@ -251,7 +251,7 @@ export class RelaySession {
       this.send({ type: "text", token, last: false, interruptible: true, callSid: this.callSid });
     } else {
       const language = /[\u0900-\u097F]/.test(token) ? "hi-IN" : "en-IN";
-      this.send({ type: "text", token: formatTicketsForSpeech(naturalNames(token)), last: false, interruptible: true, lang: language });
+      this.send({ type: "text", token: formatFlatsForSpeech(formatTicketsForSpeech(naturalNames(token))), last: false, interruptible: true, lang: language });
     }
   }
 

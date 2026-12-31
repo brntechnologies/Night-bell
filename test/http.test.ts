@@ -77,17 +77,17 @@ test("dashboard, state and reset endpoints", async () => {
   const page = await fetch(srv.url + "/");
   assert.equal(page.status, 200);
   assert.match(await page.text(), /Live Demo Simulator/);
-  const state = await (await fetch(srv.url + "/api/state")).json();
+  const state = await (await fetch(srv.url + "/api/state?session=test-http")).json();
   assert.equal(state.community, "Lakeview Residency");
   assert.ok(Array.isArray(state.technicians));
-  const reset = await fetch(srv.url + "/api/reset", { method: "POST" });
+  const reset = await fetch(srv.url + "/api/reset?session=test-http", { method: "POST" });
   assert.equal(reset.status, 200);
   assert.equal((await fetch(srv.url + "/nope")).status, 404);
 });
 
 test("SSE stream sends hello", async () => {
   const ctrl = new AbortController();
-  const r = await fetch(srv.url + "/events", { signal: ctrl.signal });
+  const r = await fetch(srv.url + "/events?session=test-http", { signal: ctrl.signal });
   assert.match(r.headers.get("content-type") ?? "", /text\/event-stream/);
   const reader = r.body!.getReader();
   const { value } = await reader.read();

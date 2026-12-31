@@ -5,7 +5,7 @@ import { beginAck } from "./dispatch.ts";
 import { analyzeSafety, isLockoutContext, GAS_SWITCH_ADVICE, isElectricalActivationQuestion, hasVulnerableInside, safetyByFlag, detectCommonArea, detectPriority, detectSafety, detectTrade, hasWetContext, isAmbiguousPoolLeak, isCommonAreaLabel, isHindiUtterance, isPowerOutage, isSameUnderlyingIssue, mentionsAffirmedWetness, routingText, safetyTrade, WET_ELECTRICAL_FOLLOWUP_ADVICE_EN, WET_ELECTRICAL_FOLLOWUP_ADVICE_HI, type SafetyHit } from "./safety.ts";
 import { isActiveTicket, normalizeFlat, store, wordsToDigits, type Trade, type Ticket } from "./store.ts";
 import { addUniqueNote, clampText, ensureLockoutNote, WET_FLOOR_NOTE, isEmergencyTicket, isLockoutIssue, LOCKOUT_ID_NOTE, runTool, UNKNOWN_EMERGENCY_FLAT, type ToolContext } from "./tools.ts";
-import { formatTicketsForSpeech, naturalNames } from "./speech.ts";
+import { formatFlatsForSpeech, formatTicketsForSpeech, naturalNames } from "./speech.ts";
 import type { ChatMessage, LLMProvider } from "./llm.ts";
 import { communityQuestion, conciseKnowledgeAnswer, isSecondaryInformationRequest, informationalRemainder, knowledgeAnswer, knowledgePrompt, lookupKnowledge, secondaryKnowledgeQuestions, topicQuestion, type KnowledgeMatch, type KnowledgeTopic } from "./knowledge.ts";
 
@@ -125,12 +125,12 @@ const HI_SAFETY: Record<string, { label: string; advice: string }> = {
   fire: { label: "आग या धुआँ है", advice: "कृपया सभी को फ्लैट से बाहर निकालें और लिफ्ट के बजाय सीढ़ियों का इस्तेमाल करें।" },
   electrical_hazard: { label: "बिजली का खतरा है", advice: "कृपया गीली जगह से दूर रहें और वहाँ किसी भी स्विच को न छुएँ।" },
   lift_entrapment: { label: "कोई व्यक्ति लिफ्ट में फँसा है", advice: "कृपया शांत रहें, दरवाज़े जबरदस्ती न खोलें और लिफ्ट का अलार्म बटन दबाएँ।" },
-  medical: { label: "चिकित्सा आपातकाल है", advice: "अगर संभव हो तो एम्बुलेंस के लिए 112 पर भी कॉल करें। मैं अभी सुरक्षा टीम को सूचित कर रही हूँ।" },
+  medical: { label: "चिकित्सा आपातकाल है", advice: "अगर संभव हो तो एम्बुलेंस के लिए 112 पर भी कॉल करें।" },
   crisis: { label: "आप बहुत कठिन समय से गुज़र रहे हैं", advice: "मुझे बहुत अफ़सोस है कि आप इतने कठिन समय से गुज़र रहे हैं। आपने मुझे बताया, यह बहुत महत्वपूर्ण है। आप अकेले नहीं हैं। कृपया अभी टेली-मानस 14416 या 1-800-891-4416, या किरण 1800-599-0019 पर कॉल करें। अगर तुरंत खतरा है तो 112 पर कॉल करें। किसी भरोसेमंद व्यक्ति के साथ रहें। मैं आपकी बात सुनने के लिए यहाँ हूँ।" },
-  structural: { label: "छत या दीवार गिरने का खतरा है", advice: "कृपया तुरंत सभी को वहाँ से बाहर निकालें और उस जगह से दूर रहें। वापस अंदर न जाएँ। मैं नाइट सुपरवाइज़र और सुरक्षा टीम को सूचित कर रही हूँ। कोई घायल हो या अंदर हो तो 112 पर कॉल करें।" },
+  structural: { label: "छत या दीवार गिरने का खतरा है", advice: "कृपया तुरंत सभी को वहाँ से बाहर निकालें और उस जगह से दूर रहें। वापस अंदर न जाएँ।  कोई घायल हो या अंदर हो तो 112 पर कॉल करें।" },
   intrusion: { label: "घर में कोई घुसपैठिया या चोर है", advice: "कृपया तुरंत 112 पर कॉल करें। घुसपैठिए का सामना न करें। सुरक्षित हो तो किसी कमरे में अंदर से बंद करके रहें या चुपचाप दूर चले जाएँ। मैं सुरक्षा टीम को सूचित कर रही हूँ।" },
-  wildlife: { label: "वहाँ साँप है", advice: "कृपया साँप से दूर रहें, बच्चों और पालतू जानवरों को भी दूर रखें और उसे पकड़ने की कोशिश न करें। मैं सुरक्षा टीम और नाइट सुपरवाइज़र को सूचित कर रही हूँ। अगर किसी को काटा है तो 108 या 112 पर कॉल करें।" },
-  vulnerable_lockout: { label: "अंदर कोई व्यक्ति या खतरा है और दरवाज़ा बंद है", advice: "कृपया शांत रहें और दरवाज़े के पास रुकें। दरवाज़े के दूसरी ओर बच्चे या अंदर मौजूद व्यक्ति से बात करते रहें। कृपया अपना फ्लैट नंबर बताइए। सुरक्षा टीम और नाइट सुपरवाइज़र को तुरंत सूचित कर दिया गया है, आपातकालीन लॉकस्मिथ सहायता के लिए।" },
+  wildlife: { label: "वहाँ साँप है", advice: "कृपया साँप से दूर रहें, बच्चों और पालतू जानवरों को भी दूर रखें और उसे पकड़ने की कोशिश न करें।  अगर किसी को काटा है तो 108 या 112 पर कॉल करें।" },
+  vulnerable_lockout: { label: "अंदर कोई व्यक्ति या खतरा है और दरवाज़ा बंद है", advice: "कृपया शांत रहें और दरवाज़े के पास रुकें। दरवाज़े के दूसरी ओर बच्चे या अंदर मौजूद व्यक्ति से बात करते रहें। कृपया अपना फ्लैट नंबर बताइए।" },
   hazardous_fumes: { label: "खतरनाक रासायनिक धुआँ या गैस है", advice: "कृपया सभी को बाहर ताज़ी हवा में ले जाएँ और कोई भी लाइट या उपकरण चालू या बंद न करें। अगर किसी को चक्कर आ रहा है या साँस लेने में तकलीफ है तो 112 पर कॉल करें।" },
   flooding: { label: "बहुत ज़्यादा पानी भर रहा है", advice: "अगर सुरक्षित हो तो कृपया फ्लैट का मुख्य पानी का वाल्व बंद कर दें।" },
 };
@@ -219,7 +219,7 @@ function shortTech(name?: string): string {
 /** v20: one crisp sentence naming the emergency ticket and who was alerted (no repeated "I've logged"). */
 function emergencyAlertSentence(t: Ticket): string {
   if (!t.technicianName) return ` ${t.id} is logged with the night supervisor, who will follow up.`;
-  return ` Emergency ticket ${t.id} is logged; alerted ${shortTech(t.technicianName)} — waiting for confirmation (typical ETA ~${t.etaMin ?? 20} min once confirmed), and alerted the night supervisor and security.`;
+  return ` Emergency ticket ${t.id} is logged; alerted ${shortTech(t.technicianName)} — waiting for confirmation (typical ETA ~${t.etaMin ?? 20} min once confirmed), and alerted the night supervisor.`;
 }
 function hisHer(name?: string): string {
   return /^(imran|farhan|manjunath|ravi|suresh|joseph|rahul|kiran)/i.test(String(name ?? "")) ? "his" : "their";
@@ -390,7 +390,7 @@ export class AgentSession {
         final = final.replace(closing, "").trim() + " " + added.join(" ");
       }
     }
-    final = cleanDisplayText(final);
+    final = dedupeResponderMentions(cleanDisplayText(final));
     if (final !== result.text) {
       // Keep conversation memory and keypad repeat consistent with what the caller received.
       for (let i = this.history.length - 1; i >= 0; i--) {
@@ -1056,7 +1056,7 @@ export class AgentSession {
       return { text: "", endCall: false, handoff: false, totalMs: Date.now() - started, engine: reply.engine, interrupted: true, language: this.language };
     }
 
-    let finalText = cleanDisplayText(reply.text);
+    let finalText = dedupeResponderMentions(cleanDisplayText(reply.text));
     if (!finalText) finalText = this.informationalTurn ? this.informationalFallback() : this.clarify(text);
     // v11 phantom-promise guard: never tell the caller a ticket was logged unless that ticket really exists.
     finalText = this.guardPhantomPromise(finalText, text, ticketsBeforeTurn);
@@ -1445,7 +1445,7 @@ export class AgentSession {
       return hiAdvice + " मैंने आपकी टिकट " + t.id + " को आपातकालीन में अपग्रेड कर दिया है और नाइट सुपरवाइज़र और सुरक्षा टीम को सूचित कर दिया है।" + responders;
     }
     // v20: lead with the life-safety action, then one sentence naming the ticket and who was alerted.
-    return h.advice + " This is " + (/^[aeiou]/i.test(h.label) ? "an" : "a") + " " + h.label.toLowerCase() + ". I've upgraded your earlier ticket " + t.id + " to emergency and alerted the night supervisor and security." + responders;
+    return h.advice + " This is " + (/^[aeiou]/i.test(h.label) ? "an" : "a") + " " + h.label.toLowerCase() + ". I've upgraded your earlier ticket " + t.id + " to emergency." + responders;
   }
 
   private linkMidCallEscalation(routineBefore: { id: string }[], hits: SafetyHit[]): string {
@@ -1549,7 +1549,7 @@ export class AgentSession {
       } else {
         // v20: life-safety action first, then one sentence with the ticket ID and who was alerted.
         const who = t ? (t.technicianName ? emergencyAlertSentence(t)
-          : ` Emergency ticket ${t.id} is logged, and the night supervisor and security have been alerted.`) : " I've alerted the night supervisor and security.";
+          : ` Emergency ticket ${t.id} is logged, and the night supervisor has been alerted.`) : " I've alerted the night supervisor.";
         lines.push(`${h.advice} This is ${/^[aeiou]/i.test(h.label) ? "an" : "a"} ${h.label.toLowerCase()}.${who}`);
       }
     }
@@ -2049,6 +2049,53 @@ function sayFlat(flat?: string): string {
 }
 
 /** Readable transcript text, without markdown. Ticket identifiers remain compact for reading. */
+
+/** v23: keep at most one spoken mention of the night supervisor and of security in a reply. */
+export function dedupeResponderMentions(text: string): string {
+  let out = text;
+  const supervisor = /night supervisor/gi;
+  if ((out.match(supervisor) ?? []).length > 1) {
+    let seen = 0;
+    out = out.replace(/(?:,?\s*(?:and\s+)?)?(?:I've alerted|I have alerted|alerted|alerting)\s+the night supervisor(?: and security)?\.?/gi, (m) => {
+      seen++;
+      return seen === 1 ? m : "";
+    });
+  }
+  if ((out.match(/\bsecurity\b/gi) ?? []).length > 1) {
+    out = out.replace(/night supervisor and security/gi, "night supervisor");
+    // Drop a later standalone "and security" / "security desk" alert if Security desk is already named.
+    const parts = out.split(/(security)/i);
+    // parts alternate text/match
+    let kept = 0;
+    let rebuilt = "";
+    for (let i = 0; i < parts.length; i++) {
+      if (i % 2 === 1) {
+        kept++;
+        if (kept === 1) rebuilt += parts[i];
+        else {
+          // remove the duplicate word; tidy leftover "and "
+          rebuilt = rebuilt.replace(/\s+and\s*$/i, "");
+        }
+      } else rebuilt += parts[i];
+    }
+    out = rebuilt;
+  }
+  // Hindi: keep one सुरक्षा mention when the assigned responder is सुरक्षा टीम.
+  if ((out.match(/सुरक्षा/g) ?? []).length > 1) {
+    out = out.replace("नाइट सुपरवाइज़र और सुरक्षा टीम को सूचित कर दिया है", "नाइट सुपरवाइज़र को सूचित कर दिया है");
+  }
+  // Hindi: नाइट सुपरवाइज़र / सुरक्षा
+  if ((out.match(/नाइट सुपरवाइज़र/g) ?? []).length > 1) {
+    let seen = 0;
+    out = out.replace(/मैंने नाइट सुपरवाइज़र और सुरक्षा टीम को सूचित कर दिया है।/g, (m) => {
+      seen++;
+      return seen === 1 && (out.match(/नाइट सुपरवाइज़र/g) ?? []).length <= 1 ? m : (seen === 1 ? m : "");
+    });
+  }
+  out = out.replace(/\s{2,}/g, " ").replace(/\s+([,.])/g, "$1").replace(/\.\s*\./g, ".").trim();
+  return out;
+}
+
 export function cleanDisplayText(s: string): string {
   return s
     .replace(/([?!])(?=[\p{Lu}])/gu, "$1 ")
@@ -2061,7 +2108,7 @@ export function cleanDisplayText(s: string): string {
 /** Strip anything that should not be read aloud and prepare ticket ids and names for speech. */
 export function cleanForSpeech(s: string): string {
   const clean = cleanDisplayText(s);
-  return formatTicketsForSpeech(naturalNames(clean));
+  return formatFlatsForSpeech(formatTicketsForSpeech(naturalNames(clean)));
 }
 
 const NAME_STOP = new Set(["locked", "calling", "stuck", "in", "at", "from", "the", "a", "an", "having", "facing", "not", "unable", "outside", "inside", "here", "sorry", "fine", "ok", "okay", "sure", "flat", "block", "resident", "owner", "tenant", "guest", "yes", "no", "water", "leaking",

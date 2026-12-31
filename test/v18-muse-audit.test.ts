@@ -68,7 +68,7 @@ test("v18 #1: /api/safety/analyze keeps EMERGENCY_LOCKED for wet follow-up in a 
   try {
     const sid = "v18analyze";
     const analyze = async (text: string, session = sid) =>
-      (await fetch(srv.url + "/api/safety/analyze?session=" + session, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text }) })).json() as Promise<any>;
+      (await fetch(srv.url + "/api/safety/analyze?session=" + session, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text, includeSessionLock: true }) })).json() as Promise<any>;
     const chat = async (text: string) =>
       (await fetch(srv.url + "/api/chat?session=" + sid, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text }) })).json();
     assert.equal((await analyze("Aur paas mein paani bhi hai zameen par")).decision, "CLEAR", "no active emergency: plain water mention is clear");
