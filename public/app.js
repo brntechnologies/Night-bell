@@ -1086,7 +1086,7 @@
     setPreparingVoice(false);
     document.body.dataset.bargeIn = "interrupted";
     if (!ws || ws.readyState !== WebSocket.OPEN) { updateAgentStatus(); return; }
-    // If the server is still generating a reply, allow it to finish: only stop playback.
+    // Stop playback and cancel any reply the server is still generating, matching a real barge-in.
     ws.send(JSON.stringify({ type: "interrupt", utteranceUntilInterrupt: "", durationUntilInterruptMs: 0, local: true }));
     if (!silent) addSys("✋ Barge-in — listening…");
     updateAgentStatus();
