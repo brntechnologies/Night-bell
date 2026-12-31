@@ -131,6 +131,7 @@ const HI_SAFETY: Record<string, { label: string; advice: string }> = {
   intrusion: { label: "घर में कोई घुसपैठिया या चोर है", advice: "कृपया तुरंत 112 पर कॉल करें। घुसपैठिए का सामना न करें। सुरक्षित हो तो किसी कमरे में अंदर से बंद करके रहें या चुपचाप दूर चले जाएँ। मैं सुरक्षा टीम को सूचित कर रही हूँ।" },
   wildlife: { label: "वहाँ साँप है", advice: "कृपया साँप से दूर रहें, बच्चों और पालतू जानवरों को भी दूर रखें और उसे पकड़ने की कोशिश न करें। मैं सुरक्षा टीम और नाइट सुपरवाइज़र को सूचित कर रही हूँ। अगर किसी को काटा है तो 108 या 112 पर कॉल करें।" },
   vulnerable_lockout: { label: "अंदर कोई व्यक्ति या खतरा है और दरवाज़ा बंद है", advice: "कृपया शांत रहें और दरवाज़े के पास रुकें। दरवाज़े के दूसरी ओर बच्चे या अंदर मौजूद व्यक्ति से बात करते रहें। कृपया अपना फ्लैट नंबर बताइए। सुरक्षा टीम और नाइट सुपरवाइज़र को तुरंत सूचित कर दिया गया है, आपातकालीन लॉकस्मिथ सहायता के लिए।" },
+  hazardous_fumes: { label: "खतरनाक रासायनिक धुआँ या गैस है", advice: "कृपया सभी को बाहर ताज़ी हवा में ले जाएँ और कोई भी लाइट या उपकरण चालू या बंद न करें। अगर किसी को चक्कर आ रहा है या साँस लेने में तकलीफ है तो 112 पर कॉल करें।" },
   flooding: { label: "बहुत ज़्यादा पानी भर रहा है", advice: "अगर सुरक्षित हो तो कृपया फ्लैट का मुख्य पानी का वाल्व बंद कर दें।" },
 };
 export const hindiName = (name?: string): string => {
@@ -367,6 +368,7 @@ export class AgentSession {
         store.pinSafetyTrace();
       }
     }
+    if (!this.ctx.inactive) this.reconcileEmergencyDispatch();
     if (result.interrupted || !result.text) return result;
     let final = this.truthfulReply(result.text, before, new Set<string>());
 
@@ -418,6 +420,27 @@ export class AgentSession {
       }
     }
     return { ...result, text: final };
+  }
+
+
+  /** v21: spoken emergency tickets must match the tool log — assigned crew and a pending ACK. */
+  private reconcileEmergencyDispatch(): void {
+    for (const t of store.tickets) {
+      if (t.callSid !== this.callSid || ["cancelled", "resolved"].includes(t.status)) continue;
+      if (!(t.priority === "emergency" || t.emergencyType) || t.emergencyType === "crisis" || t.safetyFlags.includes("crisis")) continue;
+      if (!t.technicianId || (t.ackStatus !== "pending_ack" && t.ackStatus !== "accepted" && t.ackStatus !== "escalated_supervisor")) {
+        runTool("dispatch_technician", { ticket_id: t.id }, this.ctx);
+      }
+    }
+    if (this.unknownCaller && !this.statedName) {
+      for (const t of store.tickets) {
+        if (t.callSid !== this.callSid) continue;
+        const resident = t.flat && !t.flat.startsWith("Unknown") ? store.findResidentByFlat(t.flat) : undefined;
+        if (resident && t.residentName === resident.name) {
+          t.residentName = t.flat === UNKNOWN_EMERGENCY_FLAT ? "Unknown caller" : "Caller (" + t.flat + ")";
+        }
+      }
+    }
   }
 
   private cancelExplicitTicket(id: string, text: string): string {
@@ -1464,7 +1487,11 @@ export class AgentSession {
         if (placeholder) {
           placeholder.flat = this.ctx.flat;
           const resident = store.findResidentByFlat(this.ctx.flat);
-          if (resident && (!placeholder.residentName || placeholder.residentName === "Guest")) placeholder.residentName = resident.name;
+          if (this.unknownCaller && !this.statedName) {
+            placeholder.residentName = "Caller (" + this.ctx.flat + ")";
+          } else if (this.statedName) {
+            placeholder.residentName = this.statedName;
+          } else if (resident && (!placeholder.residentName || placeholder.residentName === "Guest" || placeholder.residentName === "Unknown caller")) placeholder.residentName = resident.name;
           else if (this.ctx.residentName) placeholder.residentName = this.ctx.residentName;
           placeholder.notes.push({ at: new Date().toISOString(), text: "Caller identified flat " + this.ctx.flat + " for this emergency." });
           placeholder.updatedAt = new Date().toISOString();

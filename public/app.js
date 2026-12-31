@@ -40,7 +40,18 @@
     return "s-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 12);
   })();
   const sessionId = currentSessionId;
-  let sessionQuery = "?session=" + encodeURIComponent(sessionId);
+  const adminToken = (() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const fromUrl = params.get("admin_token");
+      if (fromUrl) {
+        try { sessionStorage.setItem("nightbell_admin_token", fromUrl); } catch {}
+        return fromUrl;
+      }
+      return sessionStorage.getItem("nightbell_admin_token") || "";
+    } catch { return ""; }
+  })();
+  let sessionQuery = "?session=" + encodeURIComponent(sessionId) + (sessionId === "default" && adminToken ? "&admin_token=" + encodeURIComponent(adminToken) : "");
   document.body.dataset.session = sessionId;
   let endReason = "";
   let latencyShownForCall = null;
@@ -1581,7 +1592,7 @@
   function beginFreshCallSession() {
     if (requestedSession) currentSessionId = requestedSession;
     else currentSessionId = newSessionId();
-    sessionQuery = "?session=" + encodeURIComponent(currentSessionId);
+    sessionQuery = "?session=" + encodeURIComponent(currentSessionId) + (currentSessionId === "default" && adminToken ? "&admin_token=" + encodeURIComponent(adminToken) : "");
     document.body.dataset.session = currentSessionId;
     currentEpoch = null;
     seenTickets.clear();
@@ -1752,7 +1763,7 @@
             const row = document.createElement("div");
             row.className = "msg agent callback-msg spring-in";
             row.dataset.callback = "true";
-            row.innerHTML = '<div class="cb-badge">📲 Callback to resident</div><div class="text"></div><div class="meta"></div>';
+            row.innerHTML = '<div class="cb-badge">📲 Callback to resident · simulated in-app update</div><div class="text"></div><div class="meta"></div>';
             row.querySelector(".text").textContent = e.message;
             row.querySelector(".meta").textContent = "NightBell · closed-loop resident update";
             transcript.appendChild(row);
@@ -1809,10 +1820,13 @@
   let whyCleared = true;
   const WHY_ICON = { crisis: "💙", structural: "🏚️", intrusion: "🚨", wildlife: "🐍", vulnerable_lockout: "🔐", gas: "🧯", fire: "🔥", electrical_hazard: "⚡", lift_entrapment: "🛗", medical: "🩺", flooding: "🌊" };
   // v20: plain-English labels for internal hazard tokens shown in the UI.
-  const HAZARD_UI_LABEL = { crisis: "Personal crisis", structural: "Structural collapse", intrusion: "Break-in", wildlife: "Snake or wildlife", vulnerable_lockout: "Vulnerable lockout", gas: "Gas leak", fire: "Fire or smoke", electrical_hazard: "Electrical hazard", lift_entrapment: "Lift entrapment", medical: "Medical emergency", flooding: "Major flooding" };
+  const HAZARD_UI_LABEL = { crisis: "Personal crisis", structural: "Structural collapse", intrusion: "Break-in", wildlife: "Snake or wildlife", vulnerable_lockout: "Vulnerable lockout", gas: "Gas leak", fire: "Fire or smoke", electrical_hazard: "Electrical hazard", lift_entrapment: "Lift entrapment", medical: "Medical emergency", flooding: "Major flooding", hazardous_fumes: "Hazardous fumes" };
   function hazardLabel(flag) {
-    if (!flag) return "hazard";
-    return HAZARD_UI_LABEL[flag] || String(flag).replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());
+    if (!flag || flag === "undefined") return "Hazard";
+    const known = HAZARD_UI_LABEL[flag];
+    if (known) return known;
+    const pretty = String(flag).replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());
+    return /undefined/i.test(pretty) ? "Hazard" : pretty;
   }
   function whyVerdict(outcome) {
     return outcome === "escalated" ? "🚨 EMERGENCY_LOCKED"
@@ -2094,7 +2108,7 @@
     if (k.callbackMessage && k.callbackStatus === "sent") {
       const cb = document.createElement("div");
       cb.className = "loop-callback";
-      cb.textContent = "📲 Resident callback: " + k.callbackMessage;
+      cb.textContent = "📲 Resident callback (simulated in-app update): " + k.callbackMessage;
       box.appendChild(cb);
     }
     if (k.ackStatus === "pending_ack") {
@@ -2461,7 +2475,7 @@
     // Kinetic rotating phrase (idle hero only). Text changes even when reduced motion is requested.
     const kinPhrase = document.getElementById("kinPhrase");
     if (kinPhrase) {
-      const phrases = ["live in seconds", "bilingual EN + HI", "zero false alarms"];
+      const phrases = ["live in seconds", "bilingual EN + HI", "0 false alarms across 121 benchmark calls"];
       const motion = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
       let idx = 0;
       let frame = 0;

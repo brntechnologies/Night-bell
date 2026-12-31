@@ -26,9 +26,9 @@ import { selectProviders, type LLMProvider } from "./llm.ts";
 import { completeTwiml, relayTwiml } from "./twiml.ts";
 import { isOutboundAdminAuthorized, validateSignature, validateWsSignature } from "./security.ts";
 import { store, defaultStore as defaultStoreRef, isActiveTicket } from "./store.ts";
-import { cleanSessionId, getOps, runInSession, type OpsSession } from "./sessions.ts";
+import { cleanSessionId, getOps, onSessionsPruned, runInSession, type OpsSession } from "./sessions.ts";
 import { synthesize, ttsInfo, TtsError, type TtsDeps } from "./tts.ts";
-import { applyAck, techAckResultTwiml, techAckTwiml, twilioOutboundConfigured, type AckAction } from "./dispatch.ts";
+import { applyAck, isStaleAckAttempt, STALE_ACK_MESSAGE, techAckResultTwiml, techAckTwiml, twilioOutboundConfigured, type AckAction } from "./dispatch.ts";
 import { mentionsAffirmedWetness, analyzeSafety, detectPriority, detectSafety, detectTrade, routingText } from "./safety.ts";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -81,12 +81,75 @@ const MIME: Record<string, string> = {
 
 const chatAgents = new Map<string, AgentSession>();
 const sessionQueue = new Map<string, Promise<unknown>>();
+onSessionsPruned((ids) => {
+  for (const id of ids) {
+    chatAgents.get(id)?.close();
+    chatAgents.delete(id);
+    sessionQueue.delete(id);
+  }
+});
 /** Per-session mutex: concurrent turns for one session run strictly one after another, in arrival order. */
 export function enqueueSessionTurn<T>(sessionId: string, fn: () => Promise<T> | T): Promise<T> {
   const prev = sessionQueue.get(sessionId) ?? Promise.resolve();
   const next = prev.then(() => fn(), () => fn());
   sessionQueue.set(sessionId, next.catch(() => undefined));
   return next;
+}
+
+
+const rateBuckets = new Map<string, number[]>();
+
+function clientIp(req: http.IncomingMessage): string {
+  const fwd = req.headers["x-forwarded-for"];
+  const raw = Array.isArray(fwd) ? fwd[0] : fwd;
+  if (typeof raw === "string" && raw.trim()) return raw.split(",")[0].trim();
+  return req.socket.remoteAddress ?? "unknown";
+}
+
+function rateLimitMax(kind: "chat" | "outbound"): number {
+  if (process.env.NODE_ENV === "test" || process.env.NIGHTBELL_RATE_LIMIT === "0") return Number.POSITIVE_INFINITY;
+  const envKey = kind === "outbound" ? "RATE_LIMIT_OUTBOUND_PER_MIN" : "RATE_LIMIT_CHAT_PER_MIN";
+  const fallback = kind === "outbound" ? 10 : 120;
+  const n = Number(process.env[envKey]);
+  return Number.isFinite(n) && n > 0 ? n : fallback;
+}
+
+function allowRate(req: http.IncomingMessage, kind: "chat" | "outbound"): boolean {
+  const max = rateLimitMax(kind);
+  if (!Number.isFinite(max)) return true;
+  const key = kind + ":" + clientIp(req);
+  const now = Date.now();
+  const windowMs = 60_000;
+  const hits = (rateBuckets.get(key) ?? []).filter((t) => now - t < windowMs);
+  if (hits.length >= max) {
+    rateBuckets.set(key, hits);
+    return false;
+  }
+  hits.push(now);
+  rateBuckets.set(key, hits);
+  return true;
+}
+
+function adminTokenFrom(req: http.IncomingMessage, url: URL): boolean {
+  const expected = process.env.NIGHTBELL_ADMIN_TOKEN;
+  if (!expected || !expected.trim()) return false;
+  if (isOutboundAdminAuthorized(req.headers)) return true;
+  const q = url.searchParams.get("admin_token");
+  if (!q) return false;
+  return isOutboundAdminAuthorized({ authorization: "Bearer " + q });
+}
+
+function targetsDefaultSession(url: URL): boolean {
+  return url.searchParams.get("session") === "default";
+}
+
+const DEFAULT_SESSION_PATHS = new Set(["/api/state", "/events", "/api/reset", "/api/chat", "/api/demo/start", "/api/demo/run", "/api/safety/analyze", "/api/tts"]);
+
+function defaultSessionBlocked(req: http.IncomingMessage, url: URL, p: string): boolean {
+  if (!targetsDefaultSession(url)) return false;
+  const ack = /^\/api\/tickets\/[^/]+\/ack$/.test(p);
+  if (!DEFAULT_SESSION_PATHS.has(p) && !ack && p !== "/sim") return false;
+  return !adminTokenFrom(req, url);
 }
 
 export function createServer(opts: ServerOptions = {}) {
@@ -96,6 +159,19 @@ export function createServer(opts: ServerOptions = {}) {
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://localhost");
     const p = url.pathname;
+    if (defaultSessionBlocked(req, url, p)) {
+      res.setHeader("WWW-Authenticate", "Bearer");
+      json(res, 401, { ok: false, error: "Unauthorized: the live Twilio session requires a valid admin token." });
+      return;
+    }
+    if ((p === "/api/chat" || p === "/api/tts") && req.method === "POST" && !allowRate(req, "chat")) {
+      json(res, 429, { ok: false, error: "Too many requests. Please wait a moment and try again." });
+      return;
+    }
+    if (p === "/voice/outbound" && req.method === "POST" && !allowRate(req, "outbound")) {
+      json(res, 429, { ok: false, error: "Too many outbound call requests. Please wait a moment and try again." });
+      return;
+    }
     const ops = getOps(cleanSessionId(url.searchParams.get("session")));
     try {
       await runInSession(ops, () => handleHttp(req, res, url, p, ops));
@@ -304,6 +380,12 @@ export function createServer(opts: ServerOptions = {}) {
         let body: any = {};
         const raw = await readBody(req);
         try { body = raw.trim().startsWith("{") ? JSON.parse(raw) : parseForm(raw); } catch { return json(res, 400, { ok: false, error: "Body must be JSON." }); }
+        const expectedAttemptId = typeof body?.expectedAttemptId === "string" ? body.expectedAttemptId : typeof body?.attemptId === "string" ? body.attemptId : url.searchParams.get("attemptId") ?? undefined;
+        const expectedTechId = typeof body?.techId === "string" ? body.techId : url.searchParams.get("techId") ?? undefined;
+        if ((expectedAttemptId || expectedTechId) && isStaleAckAttempt(decodeURIComponent(ackMatch[1]), expectedAttemptId || undefined, expectedTechId || undefined)) {
+          const current = store.findTicket(decodeURIComponent(ackMatch[1]));
+          return json(res, 409, { ok: false, error: "stale_attempt", message: STALE_ACK_MESSAGE, ticket: current ?? null });
+        }
         const action = String(body?.action ?? url.searchParams.get("action") ?? "").toLowerCase();
         if (!["accept", "decline", "timeout"].includes(action)) return json(res, 400, { ok: false, error: "action must be accept, decline or timeout." });
         const ticketId = decodeURIComponent(ackMatch[1]);
@@ -337,12 +419,18 @@ export function createServer(opts: ServerOptions = {}) {
         const params = req.method === "POST" ? parseForm(await readBody(req)) : {};
         if (!checkHttpSignature(req, params, p)) return forbidden(res);
         const ticketId = url.searchParams.get("ticketId") ?? params.ticketId ?? "";
+        const attemptId = url.searchParams.get("attemptId") ?? params.attemptId ?? "";
+        const techId = url.searchParams.get("techId") ?? params.techId ?? "";
         const digits = String(params.Digits ?? url.searchParams.get("Digits") ?? "").trim();
         const t = store.findTicket(ticketId);
         res.writeHead(200, { "content-type": "text/xml; charset=utf-8" });
         if (digits && digits !== "1" && digits !== "2" && t && t.ackStatus === "pending_ack") {
           // Unrecognised key: repeat the prompt instead of guessing.
           res.end(techAckTwiml(t, ticketId, ops.id));
+          return;
+        }
+        if ((attemptId || techId) && isStaleAckAttempt(ticketId, attemptId || undefined, techId || undefined)) {
+          res.end('<?xml version="1.0" encoding="UTF-8"?>\n<Response>\n  <Say voice="Polly.Aditi">' + STALE_ACK_MESSAGE + '</Say>\n  <Hangup/>\n</Response>');
           return;
         }
         const action: AckAction = digits === "1" ? "accept" : digits === "2" ? "decline" : "timeout";
@@ -382,7 +470,12 @@ export function createServer(opts: ServerOptions = {}) {
       socket.destroy();
       return;
     }
-    if (channel === "twilio" && process.env.VALIDATE_TWILIO_SIGNATURE === "true") {
+    if (url.pathname === "/sim" && url.searchParams.get("session") === "default" && !adminTokenFrom(req, url)) {
+      socket.write("HTTP/1.1 401 Unauthorized\r\n\r\n");
+      socket.destroy();
+      return;
+    }
+    if (channel === "twilio" && twilioSignatureRequired()) {
       const token = process.env.TWILIO_AUTH_TOKEN ?? "";
       const sig = req.headers["x-twilio-signature"] as string | undefined;
       const wssUrl = wsUrlFor(req);
@@ -430,8 +523,19 @@ export function createServer(opts: ServerOptions = {}) {
   return { server, providers, clients };
 }
 
+function twilioConfigured(): boolean {
+  return Boolean(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN);
+}
+
+/** v21: validate by default whenever Twilio credentials are configured, unless explicitly disabled outside production. */
+export function twilioSignatureRequired(env: NodeJS.ProcessEnv = process.env): boolean {
+  if (env.VALIDATE_TWILIO_SIGNATURE === "true") return true;
+  if (env.VALIDATE_TWILIO_SIGNATURE === "false" && env.NODE_ENV !== "production") return false;
+  return Boolean(env.TWILIO_ACCOUNT_SID && env.TWILIO_AUTH_TOKEN);
+}
+
 function checkHttpSignature(req: http.IncomingMessage, params: Record<string, string>, p: string): boolean {
-  if (process.env.VALIDATE_TWILIO_SIGNATURE !== "true") return true;
+  if (!twilioSignatureRequired()) return true;
   const token = process.env.TWILIO_AUTH_TOKEN ?? "";
   if (!token) return false;
   const fullUrl = publicBase(req) + p + (req.url?.includes("?") ? req.url.slice(req.url.indexOf("?")) : "");

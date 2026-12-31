@@ -2707,3 +2707,36 @@ body .emergency-banner:not(.expanded) {
   body:not([data-stage="idle"]) .stage #transcript .msg { padding-top: 7px; padding-bottom: 6px; }
   body:not([data-stage="idle"]) .stage #transcript { gap: 7px; padding-top: 10px !important; padding-bottom: 10px !important; }
 }
+
+
+/* NightBell v21: keep footer visible, and stop header pills / quick phrases clipping. */
+footer {
+  display: flex !important;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 12px;
+  line-height: 1.45;
+}
+footer a { color: #9ec1ff; text-decoration: underline; }
+.topbar .status { flex-wrap: wrap; }
+.topbar .status .pill,
+.pill {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  height: auto;
+  min-height: 30px;
+  max-width: none;
+}
+.chips button,
+.hero-scenarios button,
+.lab-chip {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  height: auto;
+  max-width: 100%;
+}
+
+/* Keep the v21 footer on the idle landing page, but do not steal live-call height. */
+body:not([data-stage="idle"]) footer { display: none !important; }

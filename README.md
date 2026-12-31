@@ -155,7 +155,7 @@ The roughly 1–5 ms figures are **offline deterministic guardrail latency**: lo
 | Routine and urgent maintenance | 32 | Ticket and trade routing accuracy (checks) | 41/41 (100%) |
 | Generic chat and knowledge FAQs | 18 | Calls passed | 18/18 (100%) |
 | Closed-loop dispatch and keypad | 17 | Escalation and callback pass rate | 17/17 (100%) |
-| All turns | 129 turns | Offline deterministic guardrail latency p50 / p95 | 2.1 ms / 5.5 ms |
+| All turns | 129 turns | Offline deterministic guardrail latency p50 / p95 | 2.4 ms / 6.3 ms |
 
 Overall: 121/121 calls passed.
 
@@ -182,9 +182,11 @@ test/           node:test suites
 
 ## Tests
 
-npm test runs 255 tests (255/255 passing in v19) covering the voice webhook and TwiML, the completion/handoff callback, signature validation, the ConversationRelay protocol (setup, prompt, partial prompts, interrupt, DTMF, error/info, malformed frames), tool calls, LLM tool-calling with a scripted fake model, provider fallback, safety escalation, spoken flat numbers, edge cases, and the simulator voice (POST /api/tts provider order, Sarvam request shape, fallbacks, caching, validation, and the ConversationRelay Indian voices).
+npm test runs 283 tests (283/283 passing in v21) covering the voice webhook and TwiML, the completion/handoff callback, signature validation, the ConversationRelay protocol (setup, prompt, partial prompts, interrupt, DTMF, error/info, malformed frames), tool calls, LLM tool-calling with a scripted fake model, provider fallback, safety escalation, spoken flat numbers, edge cases, and the simulator voice (POST /api/tts provider order, Sarvam request shape, fallbacks, caching, validation, and the ConversationRelay Indian voices).
 
-Run the v19 headless Chrome layout and interaction checks with `node --disable-warning=ExperimentalWarning scripts/v19-browser-verify.mjs`. All 21/21 checks passed at 390×844, 540×900, 1440×900 and 1920×1080, including live Twilio viewing through `?session=default`.
+Run the v19 headless Chrome layout and interaction checks with `node --disable-warning=ExperimentalWarning scripts/v19-browser-verify.mjs`. All 21/21 checks passed at 390×844, 540×900, 1440×900 and 1920×1080, including authorised live Twilio viewing through `?session=default` (unauthenticated requests to that session return 401).
+
+Run the v20 checks with `node --disable-warning=ExperimentalWarning scripts/v20-browser-verify.mjs` (7/7) and the v21 checks with `node --disable-warning=ExperimentalWarning scripts/v21-browser-verify.mjs` (9/9 at 390, 540, 1440 and 1920 px).
 
 ## Demo data
 

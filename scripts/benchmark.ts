@@ -852,7 +852,11 @@ await runCase("negation", "v19 Fire TV remote is routine maintenance", PRIYA, as
   check("no emergency", !st.tickets.some((t: Ticket) => t.priority === "emergency") && st.guardrailDecision !== "EMERGENCY_LOCKED", r);
 });
 
-const genericNoTicket = by("generic").filter((r) => r.checks.find((c) => c.check === "no ticket created")?.pass).length;
+const genericNoTicket = by("generic").filter((r) => {
+  const named = r.checks.find((c) => c.check === "no ticket created");
+  // Cases that do not name the check still count only when the call itself created no fake ticket.
+  return named ? named.pass : r.pass;
+}).length;
 
 const summary = {
   generatedAt: new Date().toISOString(),

@@ -71,6 +71,8 @@ export interface Ticket {
   /** Technicians who declined or did not respond for this ticket. */
   declinedTechnicianIds?: string[];
   dispatchAttempts?: number;
+  /** v21: cryptographically random id for the current technician acknowledgement attempt. */
+  ackAttemptId?: string;
   outboundCall?: "simulated" | "placed" | "failed";
 }
 

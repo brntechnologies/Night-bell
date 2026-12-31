@@ -19,6 +19,16 @@ const IDLE_MS = 6 * 60 * 60 * 1000;
 
 const sessions = new Map<string, OpsSession>();
 const als = new AsyncLocalStorage<OpsSession>();
+const pruneListeners: ((ids: string[]) => void)[] = [];
+
+export function onSessionsPruned(fn: (ids: string[]) => void): void {
+  pruneListeners.push(fn);
+}
+
+function notePruned(ids: string[]): void {
+  if (!ids.length) return;
+  for (const fn of pruneListeners) fn(ids);
+}
 
 /** Accept only short, safe ids; anything else falls back to the default session. */
 export function cleanSessionId(raw: unknown): string {
@@ -60,16 +70,23 @@ export function runInSession<T>(ops: OpsSession, fn: () => T): T {
 
 function prune(): void {
   if (sessions.size <= MAX_SESSIONS) return;
+  const removed: string[] = [];
   const now = Date.now();
   for (const [k, v] of sessions) {
-    if (k !== DEFAULT_SESSION && now - v.touched > IDLE_MS) sessions.delete(k);
+    if (k !== DEFAULT_SESSION && now - v.touched > IDLE_MS) {
+      sessions.delete(k);
+      removed.push(k);
+    }
   }
-  if (sessions.size <= MAX_SESSIONS) return;
-  const ordered = [...sessions.values()].filter((s) => s.id !== DEFAULT_SESSION).sort((a, b) => a.touched - b.touched);
-  for (const s of ordered) {
-    if (sessions.size <= MAX_SESSIONS) break;
-    sessions.delete(s.id);
+  if (sessions.size > MAX_SESSIONS) {
+    const ordered = [...sessions.values()].filter((s) => s.id !== DEFAULT_SESSION).sort((a, b) => a.touched - b.touched);
+    for (const s of ordered) {
+      if (sessions.size <= MAX_SESSIONS) break;
+      sessions.delete(s.id);
+      removed.push(s.id);
+    }
   }
+  notePruned(removed);
 }
 
 /**

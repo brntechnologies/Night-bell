@@ -4,6 +4,7 @@
 // or decline (press 2). No response before the deadline is treated as a timeout. A decline or timeout
 // re-routes the ticket to the next available backup technician for the same trade, or to the Night
 // Supervisor when no backup is free. Acceptance (and a supervisor takeover) notifies the resident.
+import crypto from "node:crypto";
 import { bus } from "./events.ts";
 import { currentOps, runInSession, type OpsSession } from "./sessions.ts";
 import { isoNow, store, type Technician, type Ticket } from "./store.ts";
@@ -105,6 +106,7 @@ export function beginAck(t: Ticket): void {
   t.callbackStatus ??= "none";
   t.declinedTechnicianIds ??= [];
   t.dispatchAttempts = (t.dispatchAttempts ?? 0) + 1;
+  t.ackAttemptId = crypto.randomUUID();
   delete t.escalatedTo;
   log(t, "dispatch_requested", "NightBell", "Asked " + (t.technicianName ?? "technician") + " to accept ticket " + t.id + " (press 1) or decline (press 2).");
   scheduleTimer(t);
@@ -182,6 +184,18 @@ function reroute(t: Ticket, cause: "declined" | "timeout", source: AckSource): A
   return { ok: true, ticket: t, outcome: "escalated_supervisor", message: "Escalated to the Night Supervisor" };
 }
 
+
+/** True when a callback belongs to an earlier dispatch attempt or technician. */
+export function isStaleAckAttempt(ticketId: string, attemptId?: string, techId?: string): boolean {
+  const t = store.findTicket(ticketId);
+  if (!t) return false;
+  if (attemptId && t.ackAttemptId && attemptId !== t.ackAttemptId) return true;
+  if (techId && t.technicianId && techId !== t.technicianId) return true;
+  return false;
+}
+
+export const STALE_ACK_MESSAGE = "This dispatch was already reassigned. Your earlier response was not applied.";
+
 export function applyAck(ticketId: string, action: AckAction, source: AckSource = "api"): AckResult {
   const t = store.findTicket(ticketId);
   if (!t) return { ok: false, error: "ticket_not_found" };
@@ -224,7 +238,7 @@ export async function placeTechCall(t: Ticket): Promise<"simulated" | "placed" |
   const sid = process.env.TWILIO_ACCOUNT_SID!;
   const token = process.env.TWILIO_AUTH_TOKEN!;
   const session = currentOps().id;
-  const q = "ticketId=" + encodeURIComponent(t.id) + (session !== "default" ? "&session=" + encodeURIComponent(session) : "");
+  const q = "ticketId=" + encodeURIComponent(t.id) + (t.ackAttemptId ? "&attemptId=" + encodeURIComponent(t.ackAttemptId) : "") + (t.technicianId ? "&techId=" + encodeURIComponent(t.technicianId) : "") + (session !== "default" ? "&session=" + encodeURIComponent(session) : "");
   try {
     const form = new URLSearchParams({ To: to, From: process.env.TWILIO_PHONE_NUMBER!, Url: base + "/twilio/tech-ack-twiml?" + q, Method: "POST" });
     const r = await fetch("https://api.twilio.com/2010-04-01/Accounts/" + sid + "/Calls.json", {
@@ -250,7 +264,7 @@ export function techAckTwiml(t: Ticket | undefined, ticketId: string, session?: 
   if (!t || t.ackStatus !== "pending_ack") {
     return '<?xml version="1.0" encoding="UTF-8"?>\n<Response>\n  <Say voice="Polly.Aditi">' + xml(t ? "This NightBell ticket is no longer waiting for a response. Thank you." : "Sorry, this NightBell ticket could not be found.") + '</Say>\n  <Hangup/>\n</Response>';
   }
-  const q = "ticketId=" + encodeURIComponent(t.id) + (session && session !== "default" ? "&session=" + encodeURIComponent(session) : "");
+  const q = "ticketId=" + encodeURIComponent(t.id) + (t.ackAttemptId ? "&attemptId=" + encodeURIComponent(t.ackAttemptId) : "") + (t.technicianId ? "&techId=" + encodeURIComponent(t.technicianId) : "") + (session && session !== "default" ? "&session=" + encodeURIComponent(session) : "");
   const summary = t.trade + " issue: " + t.issue.replace(/[.!?\s]+$/, "");
   return '<?xml version="1.0" encoding="UTF-8"?>\n<Response>\n  <Gather numDigits="1" timeout="8" action="/twilio/tech-ack?' + xml(q) + '" method="POST">\n    <Say voice="Polly.Aditi">NightBell dispatch for flat ' + xml(t.flat.replace("-", " ")) + ': ' + xml(summary) + '. Press 1 to accept, or 2 to decline.</Say>\n  </Gather>\n  <Redirect method="POST">/twilio/tech-ack?' + xml(q) + '&amp;timeout=1</Redirect>\n</Response>';
 }

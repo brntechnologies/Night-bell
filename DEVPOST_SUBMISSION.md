@@ -2,14 +2,32 @@
 
 **Live demo:** https://nightbell.brn.co.in · **Source:** https://github.com/brntechnologies/Night-bell
 
+
+## Architecture
+
+```mermaid
+flowchart LR
+  Caller[Resident phone or browser simulator] --> Twilio[Twilio ConversationRelay]
+  Twilio --> WS[WebSocket /ws]
+  WS --> Guard[Deterministic safety guardrail]
+  Guard --> LLM[LLM plus tools]
+  Guard --> Tools[Ticket and dispatch tools]
+  LLM --> Tools
+  Tools --> ACK[Attempt-bound dispatch ACK]
+  ACK --> Dash[Operations dashboard]
+  Tools --> Dash
+```
+
+The resident callback shown in the scripted demo is a simulated in-app update, not a PSTN call or SMS. Live Twilio PSTN calls remain pending the post-4 January hackathon credits.
+
 ## Submission Readiness Checklist
 
-The live demo is available at https://nightbell.brn.co.in. The GitHub repository has not been pushed yet; complete the remaining unchecked items when you are ready.
+The live demo is available at https://nightbell.brn.co.in. The public source is at https://github.com/brntechnologies/Night-bell.
 
-- [x] **Code complete:** 255/255 automated tests (`npm test`), `npm run typecheck`, and all 21/21 v19 headless Chrome checks (`node --disable-warning=ExperimentalWarning scripts/v19-browser-verify.mjs`) pass, including the Safety Guardrail · Why panel, headline rotation and 390×844, 540×900, 1440×900 and 1920×1080 layouts.
+- [x] **Code complete:** 283/283 automated tests (`npm test`), `npm run typecheck`, and all 21/21 v19 headless Chrome checks (`node --disable-warning=ExperimentalWarning scripts/v19-browser-verify.mjs`) pass, including the Safety Guardrail · Why panel, headline rotation and 390×844, 540×900, 1440×900 and 1920×1080 layouts.
 - [x] **MIT license** is in place (`LICENSE`).
 - [x] **No secrets in the repo:** `.env` is git-ignored; only `.env.example` (empty values) ships.
-- [ ] **Push to the public GitHub repo** https://github.com/brntechnologies/Night-bell. Create that repository as an empty public repo on GitHub, then run from the committed project folder:
+- [x] **Public GitHub repo:** https://github.com/brntechnologies/Night-bell
   ```bash
   cd twilio-voice-ai-hackathon
   git remote add origin https://github.com/brntechnologies/Night-bell.git
@@ -82,8 +100,8 @@ A resident dials the community's NightBell number and just explains the problem.
 - A complete phone agent loop: recognise, triage, ticket, dispatch, confirm, escalate, hand off.
 - Safety escalation that is deterministic and fast.
 - Negation-aware safety across gas, fire/smoke, electrical, lift, medical and flooding, with the reasoning shown live in the Safety Guardrail · Why panel.
-- 255/255 passing automated tests plus 21/21 headless Chrome checks at 390, 540, 1440 and 1920 px.
-- 121/121 benchmark calls passed, with **offline deterministic guardrail latency** of p50 2.1 ms and p95 5.5 ms (roughly 1–5 ms). This is local offline processing time and is distinct from live LLM/voice roundtrip latency, which the benchmark does not measure.
+- 283/283 passing automated tests plus 21/21 v19, 7/7 v20 and 9/9 v21 headless Chrome checks at 390, 540, 1440 and 1920 px.
+- 121/121 benchmark calls passed, with **offline deterministic guardrail latency** of p50 2.4 ms and p95 6.3 ms (roughly 1–5 ms). This is local offline processing time and is distinct from live LLM/voice roundtrip latency, which the benchmark does not measure.
 - A dashboard that makes the agent's actions visible while the call is happening.
 - A local simulator that exercises the production code path, plus a full automated test suite.
 
@@ -103,7 +121,7 @@ Voice UX is mostly about timing and trust: short replies, one question at a time
 
 | Criterion | How NightBell addresses it |
 | --- | --- |
-| Technological Implementation | ConversationRelay WebSocket with streamed tokens, immediate barge-in handling, DTMF, live handoff via end + action callback, signature validation, LLM tool calling with two fallbacks, 255 passing automated tests, 121/121 benchmark calls passed |
+| Technological Implementation | ConversationRelay WebSocket with streamed tokens, immediate barge-in handling, DTMF, live handoff via end + action callback, signature validation, LLM tool calling with two fallbacks, 283 passing automated tests, 121/121 benchmark calls passed |
 | Design | Personalised greeting, short spoken replies, spelled-out ticket numbers, keypad shortcuts, graceful fallback when an LLM fails, polite close |
 | Potential Impact | After-hours maintenance for apartment communities and facility teams; emergencies escalated in seconds |
 | Innovation/Idea | Dispatcher that acts (dispatch + ETA) rather than answers FAQs, deterministic safety guardrail, live ops dashboard, English/Hindi |

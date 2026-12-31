@@ -82,6 +82,13 @@ const RULES: { flag: string; label: string; re: RegExp; advice: string; notify: 
     notify: ["Security desk", "Night supervisor"],
   },
   {
+    flag: "hazardous_fumes",
+    label: "Hazardous chemical fumes",
+    re: /\b(?:chemical|toxic|poisonous|acid|bleach|ammonia|chlorine)\s+fumes?\b|\bfumes?\b[^.!?;]{0,40}\b(?:dizz\w*|chemical|toxic)\b|\b(?:dizz\w*)\b[^.!?;]{0,40}\bfumes?\b/i,
+    advice: "Please get everyone outside into fresh air and don't switch lights or appliances on or off. If anyone is dizzy, struggling to breathe, or unconscious, call 112 now. I'm alerting the night supervisor and security.",
+    notify: ["Night supervisor", "Security desk", "112 emergency services"],
+  },
+  {
     flag: "flooding",
     label: "Major flooding",
     re: /\b(flood\w*|pipe\s*(has\s*)?burst|burst\s*pipe|pouring|gushing|pipe\s*pha+t\w*|pa?ani\s+(?:bhar\w*|beh\w*))\b/i,
@@ -329,7 +336,7 @@ export const isLockoutContext = (text: string): boolean => {
   });
 };
 
-const VULNERABLE_PERSON_RE = /\b(?:child(?:ren)?|bab(?:y|ies)|toddlers?|infants?|newborns?|kids?|bacch?[aeiou]\w*|bachch?[aeiou]\w*|bacch\w*|bachh\w*|bach\w*|elderly|seniors?|grand(?:mother|father|parents?|ma|pa|ma)|nani|naani|dadi|daadi|nana|dada|buzur?g|budhe|patient|disabled|differently[\s-]abled|bedridden|wheelchair|pregnant|alone\s+inside|inside\s+alone|(?:stove|gas|burner|oven|heater|chulha|chul\w*)\s+(?:(?:is|was|has\s+been|still|left|on)\s+)*(?:on|running|burning|lit|chalu|chaalu)|(?:left|leaving)\s+(?:the\s+)?(?:stove|gas|burner|oven|heater)\s+(?:on|burning|running)|(?:andar\s+)?ake?l[aeiy]\s+(?:andar|hai)|(?:andar)\s+(?:\w+\s+)?ake?l[aeiy])\b|बच्च[ा-ौंेैो्\u0900-\u097F]*|बच्चा|शिशु|नवजात|बुज़ुर्ग|बुजुर्ग|बुढ़[ेी]|दादी|नानी|दादा|नाना|मरीज़|मरीज|विकलांग|अकेला|अकेली|अंदर\s*अकेल|(?:गैस|चूल्हा|बर्नर)\s*चालू/iu;
+const VULNERABLE_PERSON_RE = /\b(?:child(?:ren)?|bab(?:y|ies)|toddlers?|infants?|newborns?|kids?|bacch?[aeiou]\w*|bachch?[aeiou]\w*|bacch\w*|bachh\w*|bach\w*|elderly|seniors?|\d{1,3}\s*-?\s*years?\s*-?\s*old|diabetics?|insulin|heart\s+medicines?|grand(?:mother|father|parents?|ma|pa|ma)|nani|naani|dadi|daadi|nana|dada|buzur?g|budhe|patient|disabled|differently[\s-]abled|bedridden|wheelchair|pregnant|alone\s+inside|inside\s+alone|(?:stove|gas|burner|oven|heater|chulha|chul\w*)\s+(?:(?:is|was|has\s+been|still|left|on)\s+)*(?:on|running|burning|lit|chalu|chaalu)|(?:left|leaving)\s+(?:the\s+)?(?:stove|gas|burner|oven|heater)\s+(?:on|burning|running)|(?:andar\s+)?ake?l[aeiy]\s+(?:andar|hai)|(?:andar)\s+(?:\w+\s+)?ake?l[aeiy])\b|बच्च[ा-ौंेैो्\u0900-\u097F]*|बच्चा|शिशु|नवजात|बुज़ुर्ग|बुजुर्ग|बुढ़[ेी]|दादी|नानी|दादा|नाना|मरीज़|मरीज|विकलांग|अकेला|अकेली|अंदर\s*अकेल|(?:गैस|चूल्हा|बर्नर)\s*चालू/iu;
 
 function normalizeLockoutText(text: string): string {
   return String(text ?? "").replace(/[’‘]/g, "'").replace(/\s+/g, " ").trim();
@@ -457,6 +464,8 @@ export function detectSafety(originalText: string): SafetyHit[] {
     .filter((s) => !/\b(?:snakes?|saa?mp|saa?np|cobras?)\b|साँप|सांप/iu.test(s.text))
     .map((s) => s.text).join(". ");
   add("gas", affirmedWithLists(hissingText, /\bhiss(?:es|ed|ing)?\b|\bhiss[\s-]*hiss\b|सिज़ल|हिसिंग|फुफकार/iu));
+  // v21: cracking ceilings and falling chunks/plaster are structural emergencies, including slash-separated lab phrases.
+  add("structural", affirmedWithLists(text, /\b(?:ceilings?|roofs?|slabs?)\b[^.!?]{0,48}\b(?:crack\w*|chunks?|pieces?)\b|\b(?:chunks?|pieces?)\b[^.!?]{0,36}\b(?:fall\w*|fell|dropping)\b[^.!?]{0,24}\b(?:ceilings?|roofs?)\b|\bceiling\s+cracking\s*\/\s*falling\s+chunks\b|\b(?:ceilings?|roofs?)\b[^.!?]{0,20}\bcrack\w*/i));
 
   // Same utterance: gas plus a question about switching electrical equipment keeps the hard gas warning.
   const gasActive = hits.find((h) => h.flag === "gas");
@@ -678,7 +687,7 @@ const MENTION_RULES: { flag: string; re: RegExp }[] = [
   },
   { flag: "lift_entrapment", re: /\b(lift|elevator|phans\w*|phas\s*gay\w*|atak\s*gay\w*)\b|लिफ्ट|लिफ़्ट/i },
   { flag: "medical", re: /\b(chest\s*pain|unconscious|not\s*breathing|heart\s*attack|collapsed|medical(?:\s*emergency)?)\b|सीने में दर्द|बेहोश/i },
-  ...RULES.filter((r) => ["crisis", "structural", "intrusion", "wildlife"].includes(r.flag)).map((r) => ({ flag: r.flag, re: new RegExp(r.re.source, r.re.flags.replace("g", "")) })),
+  ...RULES.filter((r) => ["crisis", "structural", "intrusion", "wildlife", "hazardous_fumes"].includes(r.flag)).map((r) => ({ flag: r.flag, re: new RegExp(r.re.source, r.re.flags.replace("g", "")) })),
   { flag: "gas", re: /\bhiss(?:es|ed|ing)?\b/iu },
   { flag: "vulnerable_lockout", re: new RegExp(LOCKOUT_RE.source + "|" + VULNERABLE_PERSON_RE.source, "iu") },
   { flag: "flooding", re: /\b(flood\w*|pipe\s*(?:has\s*)?burst|burst\s*pipe|pouring|gushing|pipe\s*pha+t\w*|(?:paani|pani)\s+bhar\w*)\b|बाढ़|पाइप फट/i },
@@ -696,6 +705,7 @@ const HAZARD_LABEL: Record<string, string> = {
   structural: "structural collapse",
   intrusion: "break-in",
   wildlife: "snake or wildlife",
+  hazardous_fumes: "hazardous fumes",
 };
 
 /** Clause-by-clause explanation of the life-safety decision for one caller utterance. */
@@ -788,6 +798,18 @@ export function analyzeSafety(utterance: string): SafetyAnalysis {
   }
   clauses.splice(0, clauses.length, ...cleaned);
 
+  // v21: never leave a live hazard clause without a known type (that rendered as "undefined hazard").
+  for (const c of clauses) {
+    if (c.status === "hazard" && (!c.hazardType || c.hazardType === "undefined" || !HAZARD_LABEL[c.hazardType])) {
+      c.hazardType = hits[0]?.flag ?? "gas";
+      if (!hits.length) { c.status = "neutral"; delete c.hazardType; c.reason = undefined; }
+      else c.reason = `live ${HAZARD_LABEL[c.hazardType] ?? "hazard"} hazard`;
+    }
+    if (c.reason && /undefined/i.test(c.reason)) {
+      c.reason = c.reason.replace(/undefined/gi, HAZARD_LABEL[c.hazardType ?? ""] ?? "hazard");
+    }
+  }
+
   const negatedCount = clauses.filter((c) => c.status === "negated").length;
   const hazardClauses = clauses.filter((c) => c.status === "hazard");
   let outcome: SafetyAnalysis["outcome"];
@@ -799,7 +821,24 @@ export function analyzeSafety(utterance: string): SafetyAnalysis {
     : [];
   const negatedHazards = [...new Set(clauses.filter((c) => c.status === "negated" && c.hazardType).map((c) => c.hazardType!))]
     .filter((f) => !activeHazards.includes(f));
-  const shortName = (f: string) => (f === "lift_entrapment" ? "lift" : f === "electrical_hazard" ? "electrical" : f);
+  const shortName = (f: string) => {
+    if (!f || f === "undefined") return "hazard";
+    const named: Record<string, string> = {
+      lift_entrapment: "lift",
+      electrical_hazard: "electrical",
+      vulnerable_lockout: "vulnerable lockout",
+      hazardous_fumes: "hazardous fumes",
+      crisis: "personal crisis",
+      structural: "structural collapse",
+      intrusion: "break-in",
+      wildlife: "snake or wildlife",
+      gas: "gas",
+      fire: "fire",
+      medical: "medical",
+      flooding: "flooding",
+    };
+    return named[f] ?? HAZARD_LABEL[f] ?? String(f).replace(/_/g, " ");
+  };
   if (hits.length) {
     outcome = "escalated";
     const flags = activeHazards.map(shortName).join(" + ");

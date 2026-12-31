@@ -112,7 +112,7 @@ test("closed loop: REST ack endpoint and Twilio technician webhooks", async () =
     assert.equal(state.tickets[0].ackStatus, "pending_ack");
 
     const twiml = await (await fetch(srv.url + "/twilio/tech-ack-twiml?ticketId=" + id, { method: "POST" })).text();
-    assert.match(twiml, /<Gather numDigits="1"[^>]*action="\/twilio\/tech-ack\?ticketId=NB-1001"/);
+    assert.match(twiml, /<Gather numDigits="1"[^>]*action="\/twilio\/tech-ack\?ticketId=NB-1001(?:&amp;attemptId=[^"&]+)?(?:&amp;techId=[^"&]+)?"/);
     assert.match(twiml, /NightBell dispatch for flat B 1204: plumbing issue: Water is leaking from my bathroom tap\. Press 1 to accept, or 2 to decline\./);
 
     const decline = await (await fetch(srv.url + "/twilio/tech-ack?ticketId=" + id, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: "Digits=2" })).text();

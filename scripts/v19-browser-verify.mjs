@@ -16,6 +16,7 @@ const screensDir = path.resolve(path.dirname(new URL(import.meta.url).pathname),
 fs.mkdirSync(screensDir, { recursive: true });
 
 const shortAudio = pcmToWav(Buffer.alloc(16000 * 2 * 0.12));
+process.env.NIGHTBELL_ADMIN_TOKEN = "v19-browser-admin";
 const { server } = createServer({ providers: [], tts: { env: {}, edge: async () => Buffer.concat([shortAudio]) } });
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
 const base = "http://127.0.0.1:" + server.address().port;
@@ -101,7 +102,7 @@ async function submitText(text) {
   await sleep(300);
   return evalJs("[...document.querySelectorAll('#transcript .msg.agent')].pop().textContent");
 }
-const stateNow = () => evalJs("fetch('/api/state?session=' + document.body.dataset.session, {cache:'no-store'}).then(r => r.json())");
+const stateNow = () => evalJs("fetch('/api/state?session=' + document.body.dataset.session + (document.body.dataset.session === 'default' ? '&admin_token=v19-browser-admin' : ''), {cache:'no-store'}).then(r => r.json())");
 const analyze = (text) => evalJs("fetch('/api/safety/analyze?session=' + document.body.dataset.session, {method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({text: " + JSON.stringify(text) + "})}).then(r => r.json())");
 
 let passed = 0;
@@ -290,7 +291,7 @@ try {
   // Explicit default-session dashboard monitoring a Twilio phone call.
   {
     await setViewport(1440,900);
-    await fetch(base+"/api/reset?session=default",{method:"POST"});
+    await fetch(base+"/api/reset?session=default",{method:"POST", headers:{authorization:"Bearer v19-browser-admin"}});
     const tw=new WebSocket(base.replace("http","ws")+"/ws");
     await new Promise((resolve,reject)=>{tw.once("open",resolve);tw.once("error",reject);});
     try {
@@ -299,12 +300,12 @@ try {
       tw.send(JSON.stringify({type:"prompt",voicePrompt:"My child is locked inside the bathroom",lang:"en-IN",last:true}));
       const deadline=Date.now()+8000;
       while(Date.now()<deadline){
-        const st=await (await fetch(base+"/api/state?session=default")).json();
+        const st=await (await fetch(base+"/api/state?session=default",{headers:{authorization:"Bearer v19-browser-admin"}})).json();
         if(st.tickets.length) break;
         await sleep(100);
       }
       await sleep(300);
-      await send("Page.navigate",{url:base+"/?session=default"});
+      await send("Page.navigate",{url:base+"/?session=default&admin_token=v19-browser-admin"});
       await waitFor("() => document.body && document.body.dataset.session==='default' && document.getElementById('transcript')?.innerText.includes('My child is locked inside the bathroom')");
       await assertLocked("default dashboard replay");
       assert.equal(await evalJs("document.getElementById('ticketCount').textContent.trim()"),"1");

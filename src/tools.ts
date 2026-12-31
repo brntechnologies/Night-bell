@@ -309,6 +309,15 @@ export function runTool(name: string, args: Record<string, unknown>, ctx: ToolCo
       guard = { ok: false, data: { error: "verification_required", message: "The caller is not a registered resident. Ask for their full name and ask them to confirm their flat before creating or dispatching a ticket." }, summary: "Not created or dispatched: unknown caller not verified" };
     }
   }
+  if (guard && !guard.ok && (name === "create_ticket" || name === "dispatch_technician")) {
+    const existing = store.tickets.find((t) => t.callSid === ctx.callSid && !["cancelled", "resolved"].includes(t.status) && (t.priority === "emergency" || Boolean(t.emergencyType)));
+    if (existing && /clarification|flat not confirmed|not confirmed/i.test(guard.summary ?? "")) {
+      if (!existing.technicianId || existing.ackStatus !== "pending_ack" && existing.ackStatus !== "accepted") {
+        if (!existing.technicianId) execute("dispatch_technician", { ticket_id: existing.id }, ctx);
+      }
+      guard = { ok: true, data: { ...ticketView(existing), reconciled: true }, summary: "Emergency ticket " + existing.id + " is already logged" + (existing.technicianName ? " and assigned to " + existing.technicianName : "") + (existing.ackStatus === "pending_ack" ? ", waiting for confirmation" : "") };
+    }
+  }
   const result = guard ?? execute(name, args, ctx);
   if (result.ok && ["create_ticket", "dispatch_technician", "update_ticket", "get_ticket_status"].includes(name)) {
     const ticket = typeof result.data.ticket_id === "string" ? store.findTicket(result.data.ticket_id) : undefined;
@@ -351,8 +360,13 @@ function execute(name: string, args: Record<string, unknown>, ctx: ToolContext):
       if (!r && !flat && !args.use_caller_phone) r = store.findResidentByPhone(ctx.callerPhone);
       if (r) {
         ctx.flat = r.flat;
-        ctx.residentName = r.name;
-        return { ok: true, data: { found: true, name: r.name, flat: r.flat, preferred_language: r.language, open_tickets: store.openTicketsForFlat(r.flat).map(ticketView) }, summary: `Matched ${r.name}, flat ${r.flat}` };
+        // v21: a flat number alone does not identify an unknown caller as the registered resident.
+        const identifiedByPhone = Boolean(args.use_caller_phone && store.findResidentByPhone(ctx.callerPhone));
+        if (!ctx.unknownCaller || identifiedByPhone || ctx.residentName) {
+          if (!ctx.unknownCaller || identifiedByPhone) ctx.residentName = r.name;
+          return { ok: true, data: { found: true, name: ctx.unknownCaller && !identifiedByPhone ? (ctx.residentName ?? "Caller (" + r.flat + ")") : r.name, flat: r.flat, preferred_language: r.language, open_tickets: store.openTicketsForFlat(r.flat).map(ticketView) }, summary: ctx.unknownCaller && !identifiedByPhone ? `Flat ${r.flat} noted; caller has not stated a name` : `Matched ${r.name}, flat ${r.flat}` };
+        }
+        return { ok: true, data: { found: true, name: "Caller (" + r.flat + ")", flat: r.flat, preferred_language: r.language, open_tickets: store.openTicketsForFlat(r.flat).map(ticketView) }, summary: `Flat ${r.flat} noted; caller has not stated a name` };
       }
       if (flat && !flat.startsWith("?-")) {
         ctx.flat = flat;
@@ -364,11 +378,20 @@ function execute(name: string, args: Record<string, unknown>, ctx: ToolContext):
     case "check_technician_availability": {
       const trade = TRADES.includes(args.trade as Trade) ? (args.trade as Trade) : "general";
       const list = store.technicians.filter((t) => !t.backup && (t.trade === trade || (trade === "general" && t.trade !== "security")));
-      const avail = list.filter((t) => t.onShift && !t.busy).sort((a, b) => a.baseEtaMin - b.baseEtaMin);
+      const assigned = store.tickets.filter((k) => k.trade === trade && k.technicianId && !["cancelled", "resolved"].includes(k.status));
+      const avail = list.filter((t) => t.onShift && !t.busy && !assigned.some((k) => k.technicianId === t.id)).sort((a, b) => a.baseEtaMin - b.baseEtaMin);
+      const backups = store.technicians.filter((t) => t.backup && t.trade === trade && t.onShift && !t.busy && !assigned.some((k) => k.technicianId === t.id));
+      let summary: string;
+      if (avail.length) summary = `${avail.length} ${trade} technician(s) available, soonest ${avail[0].name} in ~${avail[0].baseEtaMin} min`;
+      else if (assigned.length) {
+        const who = assigned[0].technicianName ?? "The technician";
+        summary = `${who} is already assigned to ${assigned[0].id}` + (backups.length ? `; backup ${backups[0].name} is available` : "");
+      } else if (backups.length) summary = `${backups.length} backup ${trade} technician(s) available, soonest ${backups[0].name}`;
+      else summary = `No ${trade} technician free right now`;
       return {
         ok: true,
         data: { trade, available: avail.map((t) => ({ name: t.name, eta_minutes: t.baseEtaMin })), off_shift: list.filter((t) => !t.onShift).map((t) => t.name) },
-        summary: avail.length ? `${avail.length} ${trade} technician(s) available, soonest ${avail[0].name} in ~${avail[0].baseEtaMin} min` : `No ${trade} technician free right now`,
+        summary,
       };
     }
 
@@ -416,7 +439,7 @@ function execute(name: string, args: Record<string, unknown>, ctx: ToolContext):
       }
       const resident = store.findResidentByFlat(flat);
       const t: Ticket = {
-        id: store.nextTicketId(), flat, residentName: (ctx.unknownCaller ? ctx.residentName : undefined) ?? resident?.name ?? ctx.residentName ?? "Guest",
+        id: store.nextTicketId(), flat, residentName: ctx.unknownCaller ? (ctx.residentName || (flat === UNKNOWN_EMERGENCY_FLAT ? "Unknown caller" : "Caller (" + flat + ")")) : (resident?.name ?? ctx.residentName ?? "Guest"),
         issue, trade, priority, status: "open", safetyFlags: emergencyType ? [emergencyType] : [], notes: [],
         createdAt: isoNow(), updatedAt: isoNow(), callSid: ctx.callSid,
       };

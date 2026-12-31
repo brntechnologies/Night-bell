@@ -326,18 +326,23 @@ test("v19 ?session=default dashboard follows a real Twilio relay call", async ()
   const srv = await startTestServer([]);
   const tw = new RelayClient(srv.url.replace("http", "ws") + "/ws");
   const ctrl = new AbortController();
+  const prevToken = process.env.NIGHTBELL_ADMIN_TOKEN;
   try {
     await tw.open();
     tw.setup("+919800000001");
     await sleep(100);
     await tw.say("Cylinder is hissing");
-    const state = await (await fetch(srv.url + "/api/state?session=default")).json() as any;
+    const denied = await fetch(srv.url + "/api/state?session=default");
+    assert.equal(denied.status, 401);
+    const admin = { authorization: "Bearer v19-admin-token" };
+    process.env.NIGHTBELL_ADMIN_TOKEN = "v19-admin-token";
+    const state = await (await fetch(srv.url + "/api/state?session=default", { headers: admin })).json() as any;
     assert.equal(state.tickets.length, 1);
     assert.equal(state.tickets[0].emergencyType, "gas");
     const isolated = await (await fetch(srv.url + "/api/state?session=v19isolated")).json() as any;
     assert.equal(isolated.tickets.length, 0);
 
-    const events = await fetch(srv.url + "/events?session=default", { signal: ctrl.signal });
+    const events = await fetch(srv.url + "/events?session=default", { signal: ctrl.signal, headers: admin });
     const reader = events.body!.getReader();
     let body = "";
     while (!body.includes("Cylinder is hissing")) {
@@ -347,6 +352,8 @@ test("v19 ?session=default dashboard follows a real Twilio relay call", async ()
     }
     assert.match(body, /Cylinder is hissing/);
   } finally {
+    if (prevToken === undefined) delete process.env.NIGHTBELL_ADMIN_TOKEN;
+    else process.env.NIGHTBELL_ADMIN_TOKEN = prevToken;
     ctrl.abort();
     tw.close();
     await srv.close();
