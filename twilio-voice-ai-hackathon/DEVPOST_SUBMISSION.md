@@ -1,10 +1,10 @@
-# Devpost submission draft: NightBell (v25)
+# Devpost submission draft: NightBell (v26)
 
 **Live demo:** https://nightbell.brn.co.in · **Source:** https://github.com/brntechnologies/Night-bell
 
 ## The 1 AM call
 
-It is 1 AM in a Bengaluru apartment. A resident calls about a sink leak. While the ticket is being logged, she interrupts: there are sparks near the switchboard. NightBell's deterministic guardrail catches the electrical hazard in about 2.2 ms, before the LLM replies. The ticket is upgraded, electrician Imran is alerted, and in the scripted demo he presses 1 to accept. The resident then receives a closed-loop ETA update. That callback is a simulated in-app update, not a live PSTN call.
+It is 1 AM in a Bengaluru apartment. A resident calls about a sink leak. While the ticket is being logged, she interrupts: there are sparks near the switchboard. NightBell's deterministic guardrail catches the electrical hazard in about 2.4 ms, before the LLM replies. The ticket is upgraded, electrician Imran is alerted, and in the scripted demo he presses 1 to accept. The resident then receives a closed-loop ETA update. That callback is a simulated in-app update, not a live PSTN call.
 
 
 ## Why NightBell Wins
@@ -25,7 +25,7 @@ Structural comparison only. No prices, pilots, or traction are claimed.
 
 ## Controlled A/B guardrail lift
 
-Following the controlled-comparison idea in NVIDIA SkillEvaluator Tier 3, NightBell contrasts raw LLM-only handling with the pre-LLM deterministic guardrail. Results are the offline deterministic benchmark, not live LLM turns: negation suppression **15/15**, emergency recall **39/39**, zero fake tickets on generic chat **18/18**, overall **121/121**. Guardrail latency p50 **2.2 ms**, p95 **5.9 ms**. The qualified claim is **15/15 negation traps suppressed · 121/121 offline benchmark calls**.
+Following the controlled-comparison idea in NVIDIA SkillEvaluator Tier 3, NightBell contrasts raw LLM-only handling with the pre-LLM deterministic guardrail. Results are the offline deterministic benchmark, not live LLM turns: negation suppression **15/15**, emergency recall **39/39**, zero fake tickets on generic chat **18/18**, overall **121/121**. Guardrail latency p50 **2.4 ms**, p95 **5.7 ms**. The qualified claim is **15/15 negation traps suppressed · 121/121 offline benchmark calls**.
 
 ## Architecture
 
@@ -48,7 +48,7 @@ The resident callback shown in the scripted demo is a simulated in-app update, n
 
 The live demo is available at https://nightbell.brn.co.in. The public source is at https://github.com/brntechnologies/Night-bell.
 
-- [x] **Code complete:** 302/302 automated tests (`npm test`, v25), `npm run typecheck`, and all 21/21 v19 headless Chrome checks (`node --disable-warning=ExperimentalWarning scripts/v19-browser-verify.mjs`) pass, including the Safety Guardrail · Why panel, headline rotation and 390×844, 540×900, 1440×900 and 1920×1080 layouts.
+- [x] **Code complete:** 314/314 automated tests (`npm test`, v26), `npm run typecheck`, and all 21/21 v19 headless Chrome checks (`node --disable-warning=ExperimentalWarning scripts/v19-browser-verify.mjs`) pass, including the Safety Guardrail · Why panel, headline rotation and 390×844, 540×900, 1440×900 and 1920×1080 layouts.
 - [x] **MIT license** is in place (`LICENSE`).
 - [x] **No secrets in the repo:** `.env` is git-ignored; only `.env.example` (empty values) ships.
 - [x] **Public GitHub repo:** https://github.com/brntechnologies/Night-bell
@@ -65,23 +65,8 @@ The live demo is available at https://nightbell.brn.co.in. The public source is 
   3. On the number's Voice configuration set *A call comes in* → **Webhook**, `https://nightbell.brn.co.in/voice`, **HTTP POST**.
   4. Start the server with an LLM key for the live engine pill: `GROQ_API_KEY=... npm start` (optional; falls back to Gemini, then offline rules).
   5. Call the number from a handset, say the negated-lift line, then press 9 and 0 to show repeat and supervisor transfer.
-- [ ] **Record the 3-minute demo video** using the 90-second winning arc below, including one real phone call leg.
+- [ ] **Record the 3-minute demo video** using the 3-minute demo video script below. Before the post-4 January credits, record the live browser voice simulation using the ConversationRelay-compatible handler. Technician acceptance and the resident callback are simulated in-app events.
 - [ ] **Submit on Devpost:** project name, tagline, video link, public GitHub link, and the description below.
-
-## 90-second winning demo arc
-
-1. **Negated-lift trap (0:00–0:20).** Caller: *"Nobody is stuck in the lift and there is no medical emergency. Door hinge broken."* The **Safety Guardrail · Why** panel strikes through both negated clauses (`Nobody is stuck in the lift` · negated, `there is no medical emergency` · negated), shows **✓ False alarm suppressed**, and the ticket goes to **Ravi (carpentry)**, routine.
-2. **Hinglish unknown-caller identity + lockout (0:20–0:40).** An unknown caller says *"Mera naam Arjun Mehta hai, flat C-1204"*; NightBell acknowledges him by name. A lockout request shows the photo-ID / resident-registry verification note in the reply and on the ticket card.
-3. **Live emergency (0:40–1:05).** *"There is no smoke, but I smell gas in the kitchen."* The Why panel marks `There is no smoke` as negated and `I smell gas in the kitchen` as a crimson **gas** hazard, outcome **🚨 Life-safety escalated**; the crimson banner, emergency ticket and crew dispatch appear in the same frame as the agent's reply.
-4. **Keypad 9 and 0 (1:05–1:30).** Press **9**: NightBell repeats its last reply verbatim. Press **0**: the call transfers to the night supervisor and the stage shows *Transferred to night supervisor*.
-
-If filming a real call, repeat steps 1 and 4 on the handset so judges see the Twilio ConversationRelay leg.
-
-
-**Tagline:** The night maintenance line residents actually want to call back. One phone call, and a technician is on the way.
-
-**Track:** Track 1: The Voice AI Agent
-**Twilio products:** ConversationRelay (Twilio Voice), with Deepgram speech-to-text and Google text-to-speech for en-IN and hi-IN
 
 ## Inspiration
 
@@ -124,8 +109,8 @@ A resident dials the community's NightBell number and just explains the problem.
 - A complete phone agent loop: recognise, triage, ticket, dispatch, confirm, escalate, hand off.
 - Safety escalation that is deterministic and fast.
 - Negation-aware safety across gas, fire/smoke, electrical, lift, medical and flooding, with the reasoning shown live in the Safety Guardrail · Why panel.
-- 302/302 passing automated tests plus 21/21 v19, 7/7 v20, 9/9 v21, 6/6 v22 and 8/8 v25 headless Chrome checks at 390, 540, 1440 and 1920 px.
-- 121/121 benchmark calls passed, with **offline deterministic guardrail latency** of p50 2.2 ms and p95 5.9 ms (roughly 1–5 ms). This is local offline processing time and is distinct from live LLM/voice roundtrip latency, which the benchmark does not measure.
+- 314/314 passing automated tests plus 21/21 v19, 7/7 v20, 9/9 v21, 6/6 v22, 8/8 v25 and 7/7 v26 headless Chrome checks at 390, 540, 1440 and 1920 px.
+- 121/121 benchmark calls passed, with **offline deterministic guardrail latency** of p50 2.4 ms and p95 5.7 ms (roughly 1–5 ms). This is local offline processing time and is distinct from live LLM/voice roundtrip latency, which the benchmark does not measure.
 - A dashboard that makes the agent's actions visible while the call is happening.
 - A local simulator that exercises the production code path, plus a full automated test suite.
 
@@ -145,7 +130,7 @@ Voice UX is mostly about timing and trust: short replies, one question at a time
 
 | Criterion | How NightBell addresses it |
 | --- | --- |
-| Technological Implementation | ConversationRelay WebSocket with streamed tokens, immediate barge-in handling, DTMF, live handoff via end + action callback, signature validation, LLM tool calling with two fallbacks, 302 passing automated tests, 121/121 benchmark calls passed |
+| Technological Implementation | ConversationRelay WebSocket with streamed tokens, immediate barge-in handling, DTMF, live handoff via end + action callback, signature validation, LLM tool calling with two fallbacks, 314 passing automated tests, 121/121 benchmark calls passed |
 | Design | Personalised greeting, short spoken replies, spelled-out ticket numbers, keypad shortcuts, graceful fallback when an LLM fails, polite close |
 | Potential Impact | After-hours maintenance for apartment communities and facility teams; emergencies escalated in seconds |
 | Innovation/Idea | Dispatcher that acts (dispatch + ETA) rather than answers FAQs, deterministic safety guardrail, live ops dashboard, English/Hindi |

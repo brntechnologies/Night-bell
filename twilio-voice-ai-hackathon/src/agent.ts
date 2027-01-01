@@ -1011,6 +1011,22 @@ export class AgentSession {
           : "Okay, I won't log a ticket. Is there anything else I can help with?",
         engine: "rules",
       };
+    } else if (advisory && trade && (store.activeEmergencyTickets(this.callSid).length || this.pendingSafety.size || this.crisisActive) && !this.crisisActive) {
+      // v26: while an emergency is locked on this call, a negated follow-up ("paani nahi hai, wiring bilkul dry hai")
+      // must not offer a routine ticket in the same breath. Keep the emergency active and point to the
+      // explicit two-step false-alarm confirmation instead.
+      this.turnAction = true;
+      this.pendingConsentIssue = undefined;
+      this.ctx.awaitingConsent = false;
+      const emergencies = store.activeEmergencyTickets(this.callSid);
+      const ids = emergencies.map(t => t.id).join(", ");
+      if (store.safetyTrace) store.safetyTrace.decision = "EMERGENCY_LOCKED";
+      reply = {
+        text: this.hindi
+          ? (ids ? ids + (emergencies.length === 1 ? " अभी भी सक्रिय आपातकाल है" : " अभी भी सक्रिय आपातकाल हैं") : "यह अभी भी सक्रिय आपातकाल है") + ", इसलिए मैं इसे रूटीन टिकट के रूप में दर्ज नहीं करूँगी। कृपया सुरक्षा निर्देशों का पालन करते रहें। अगर खतरा पूरी तरह खत्म हो गया है, तो बताइए कि यह फ़ॉल्स अलार्म था — बंद करने से पहले मैं आपसे पुष्टि करूँगी।"
+          : (ids ? ids + (emergencies.length === 1 ? " remains an active emergency" : " remain active emergencies") : "This remains an active emergency") + ", so I won't log this as a routine ticket. Please keep following the safety instructions. If the hazard is completely clear, tell me it was a false alarm and I'll ask you to confirm before closing it.",
+        engine: "safety-guardrail",
+      };
     } else if (advisory && trade) {
       this.lastDeclinedIssue = undefined;
       this.pendingConsentIssue = { issue: clampText(text), trade, priority: "routine" };

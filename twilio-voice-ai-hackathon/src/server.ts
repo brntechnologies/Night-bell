@@ -106,10 +106,21 @@ export function enqueueSessionTurn<T>(sessionId: string, fn: () => Promise<T> | 
 
 const rateBuckets = new Map<string, number[]>();
 
-function clientIp(req: http.IncomingMessage): string {
-  const fwd = req.headers["x-forwarded-for"];
-  const raw = Array.isArray(fwd) ? fwd[0] : fwd;
-  if (typeof raw === "string" && raw.trim()) return raw.split(",")[0].trim();
+/** v26: forwarding headers are trusted only behind a configured proxy (TRUST_PROXY=true or 1). */
+export function trustProxy(env: NodeJS.ProcessEnv = process.env): boolean {
+  const v = String(env.TRUST_PROXY ?? "").trim().toLowerCase();
+  return v === "true" || v === "1";
+}
+
+export function clientIp(req: http.IncomingMessage, env: NodeJS.ProcessEnv = process.env): string {
+  if (trustProxy(env)) {
+    const cf = req.headers["cf-connecting-ip"];
+    const cfRaw = Array.isArray(cf) ? cf[0] : cf;
+    if (typeof cfRaw === "string" && cfRaw.trim()) return cfRaw.trim();
+    const fwd = req.headers["x-forwarded-for"];
+    const raw = Array.isArray(fwd) ? fwd[0] : fwd;
+    if (typeof raw === "string" && raw.trim()) return raw.split(",")[0].trim();
+  }
   return req.socket.remoteAddress ?? "unknown";
 }
 
@@ -476,6 +487,17 @@ export function createServer(opts: ServerOptions = {}) {
         return;
       }
 
+      if (p === "/api/benchmark" && req.method === "GET") {
+        // v26: latency labels come from the committed offline benchmark, so UI, README and Devpost cannot drift.
+        try {
+          const raw = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "benchmarks", "results.json"), "utf8"));
+          const lat = raw?.metrics?.latencyMs ?? {};
+          return json(res, 200, { ok: true, calls: raw.calls, passed: raw.passed, p50: lat.p50, p95: lat.p95, generatedAt: raw.generatedAt });
+        } catch {
+          return json(res, 404, { ok: false, error: "Benchmark results unavailable." });
+        }
+      }
+
       if (p === "/health") {
         return json(res, 200, { ok: true, service: "nightbell", engines: providers.map((x) => x.name), twilioConfigured: Boolean(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN), twilioOutboundConfigured: twilioOutboundConfigured() });
       }
@@ -485,6 +507,18 @@ export function createServer(opts: ServerOptions = {}) {
         const rel = p === "/" ? "/index.html" : p;
         const file = path.normalize(path.join(PUBLIC_DIR, rel));
         if (file.startsWith(PUBLIC_DIR) && fs.existsSync(file) && fs.statSync(file).isFile()) {
+          if (path.basename(file) === "index.html") {
+            // v26: stamp the offline p50 from benchmarks/results.json so the first paint matches the committed benchmark.
+            let html = fs.readFileSync(file, "utf8");
+            try {
+              const bench = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "benchmarks", "results.json"), "utf8"));
+              const p50 = Number(bench?.metrics?.latencyMs?.p50);
+              if (Number.isFinite(p50)) html = html.replace(/[\d.]+ ms p50 offline/, p50.toFixed(1) + " ms p50 offline");
+            } catch { /* keep the static label if the benchmark file is unavailable */ }
+            res.writeHead(200, { "content-type": MIME[".html"], "cache-control": "no-store" });
+            res.end(html);
+            return;
+          }
           res.writeHead(200, { "content-type": MIME[path.extname(file)] ?? "application/octet-stream", "cache-control": "no-store" });
           fs.createReadStream(file).pipe(res);
           return;
@@ -568,6 +602,8 @@ function twilioConfigured(): boolean {
 
 /** v21: validate by default whenever Twilio credentials are configured, unless explicitly disabled outside production. */
 export function twilioSignatureRequired(env: NodeJS.ProcessEnv = process.env): boolean {
+  // v26: production always validates Twilio signatures and fails closed when TWILIO_AUTH_TOKEN is missing.
+  if (env.NODE_ENV === "production") return true;
   if (env.VALIDATE_TWILIO_SIGNATURE === "true") return true;
   if (env.VALIDATE_TWILIO_SIGNATURE === "false" && env.NODE_ENV !== "production") return false;
   return Boolean(env.TWILIO_ACCOUNT_SID && env.TWILIO_AUTH_TOKEN);

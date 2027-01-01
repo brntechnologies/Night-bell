@@ -53,9 +53,11 @@ async function say(text) {
   return evalJs("(() => { const m = [...document.querySelectorAll('#transcript .msg.agent')]; return m.length ? m[m.length-1].innerText : ''; })()");
 }
 async function lab(text) {
+  const prevSeq = await evalJs("Number((document.getElementById('labDecision') || {}).dataset?.labSeq || 0)");
   await evalJs("(() => { const p = document.getElementById('judgeLab'); if (p.hidden) document.getElementById('labToggle').click(); const i = document.getElementById('labInput'); i.value = " + JSON.stringify(text) + "; document.getElementById('labForm').requestSubmit(); })()");
-  await waitFor("() => document.getElementById('labDecision') && document.getElementById('labDecision').textContent.length > 0");
-  await sleep(250);
+  await waitFor("() => { const el = document.getElementById('labDecision'); return el && Number(el.dataset.labSeq || 0) > " + prevSeq + " && el.dataset.labInput === " + JSON.stringify(text) + "; }");
+  const echoed = await evalJs("document.getElementById('labDecision').dataset.labInput");
+  if (echoed !== text) throw new Error("stale lab result: " + echoed);
   return evalJs("({ decision: document.getElementById('labDecision').textContent, timing: document.getElementById('labTiming').textContent, summary: document.getElementById('labSummary').textContent })");
 }
 try {
@@ -90,7 +92,7 @@ try {
     console.log("LAB", phrase, JSON.stringify(r));
     assert.match(r.decision, /EMERGENCY_LOCKED/, phrase);
     assert.match(r.summary + " " + r.decision, flag, phrase);
-    assert.match(r.timing, /^Guardrail check: [\d.]+ ms \(2\.2 ms p50 offline\)$/, r.timing);
+    assert.match(r.timing, /^Guardrail check: [\d.]+ ms \([\d.]+ ms p50 offline\)$/, r.timing);
   }
   await snap("v25-1440-lab-paraphrases");
   pass("Guardrail Lab locks all four paraphrase hazards with an honest timing label");

@@ -221,6 +221,9 @@ test("v21 chat rate limit returns 429 after the configured budget", async () => 
   const prevMax = process.env.RATE_LIMIT_CHAT_PER_MIN;
   process.env.NODE_ENV = "development";
   process.env.RATE_LIMIT_CHAT_PER_MIN = "3";
+  // v26: forwarding headers count only behind a trusted proxy, which this test simulates.
+  const prevProxy = process.env.TRUST_PROXY;
+  process.env.TRUST_PROXY = "true";
   const srv = await startTestServer([]);
   try {
     const statuses: number[] = [];
@@ -241,6 +244,8 @@ test("v21 chat rate limit returns 429 after the configured budget", async () => 
     else process.env.NODE_ENV = prevEnv;
     if (prevMax === undefined) delete process.env.RATE_LIMIT_CHAT_PER_MIN;
     else process.env.RATE_LIMIT_CHAT_PER_MIN = prevMax;
+    if (prevProxy === undefined) delete process.env.TRUST_PROXY;
+    else process.env.TRUST_PROXY = prevProxy;
     await srv.close();
   }
 });

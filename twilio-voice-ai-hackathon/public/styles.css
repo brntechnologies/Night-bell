@@ -1499,9 +1499,11 @@ body .stage, body .rail-card {
   position: relative;
   display: grid;
   justify-items: start;
-  height: 1.3em;
+  min-height: 1.35em;
+  height: auto;
   margin-top: 0.04em;
-  overflow: hidden;
+  overflow: visible;
+  max-width: 100%;
 }
 .kin-phrase {
   position: relative;
@@ -1514,7 +1516,9 @@ body .stage, body .rail-card {
   opacity: 1;
   transform: none;
   filter: none;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.25;
   max-width: 100%;
   animation: none;
   transition: none;
@@ -3278,3 +3282,7 @@ body[data-protected="true"] .top-actions #reset { display: none; }
 a.operator-protected-cta { background: #f4f1ea; color: #0b0c12; font-weight: 600; border: 0; cursor: pointer; }
 a.operator-protected-cta:hover { filter: brightness(0.95); }
 a.operator-protected-cta:focus-visible { outline: 2px solid #d8b46a; outline-offset: 3px; }
+
+/* v26: the rotating hero claim wraps instead of clipping at narrow widths. */
+.hero-title, .kin-line, .kin-rotator, .kin-phrase { overflow: visible; max-width: 100%; }
+.kin-phrase { white-space: normal; }

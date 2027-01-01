@@ -2154,6 +2154,8 @@
     if (k.ackStatus === "pending_ack") {
       const actions = document.createElement("div");
       actions.className = "loop-actions";
+      const sticky = $("stickyAckBar");
+      if (sticky && !sticky.hidden) actions.hidden = true;
       actions.setAttribute("role", "group");
       actions.setAttribute("aria-label", "Simulate technician response for " + k.id);
       for (const [action, label, cls] of [["accept", "Tech Accept (1)", "ok"], ["decline", "Decline (2)", "warn"], ["timeout", "Simulate Timeout", "ghost"]]) {
@@ -2203,6 +2205,23 @@
       || before.status !== after.status;
   }
 
+  function markAckPending(ticketId, action) {
+    if (typeof document === "undefined" || typeof CSS === "undefined") return;
+    const label = action === "decline" ? "Declining…" : action === "accept" ? "Accepting…" : "Timing out…";
+    const buttons = document.querySelectorAll('[data-ticket="' + CSS.escape(ticketId) + '"]');
+    for (const b of buttons) {
+      if (!(b instanceof HTMLButtonElement)) continue;
+      if (!b.dataset.ack && !b.dataset.stickyAck) continue;
+      b.disabled = true;
+      const kind = b.dataset.ack || b.dataset.stickyAck;
+      if (kind === action) {
+        if (!b.dataset.label) b.dataset.label = b.textContent;
+        b.textContent = label;
+        b.setAttribute("aria-busy", "true");
+      }
+    }
+  }
+
   async function sendAck(ticketId, action) {
     if (loopBusy.has(ticketId) || resetting) return;
     const generation = ackGeneration;
@@ -2212,6 +2231,7 @@
     const controllers = new Set();
     ackRequests.set(ticketId, controllers);
     loopBusy.add(ticketId);
+    markAckPending(ticketId, action);
     const stale = () => generation !== ackGeneration || Boolean(resetting)
       || (epoch !== null && currentEpoch !== null && epoch !== currentEpoch);
     const payload = { action };
@@ -2723,6 +2743,17 @@
   const labForm = $("labForm");
   const labInput = $("labInput");
   const labResult = $("labResult");
+  let labSeq = 0;
+  let offlineP50 = null;
+  function offlineP50Label() { return offlineP50 == null ? "…" : Number(offlineP50).toFixed(1); }
+  fetch("/api/benchmark", { cache: "no-store" }).then((r) => r.ok ? r.json() : null).then((b) => {
+    if (!b || typeof b.p50 !== "number") return;
+    offlineP50 = b.p50;
+    const badge = document.querySelector(".lab-badge");
+    if (badge) badge.textContent = "Deterministic · Pre-LLM · " + Number(b.p50).toFixed(1) + " ms p50 offline";
+    const timing = $("labTiming");
+    if (timing && /p50 offline/.test(timing.textContent || "")) timing.textContent = timing.textContent.replace(/\([\d.…]+ ms p50 offline\)/, "(" + Number(b.p50).toFixed(1) + " ms p50 offline)");
+  }).catch(() => {});
 
   function setLabOpen(open) {
     if (!labPanel || !labToggle) return;
@@ -2746,13 +2777,17 @@
       if (!r.ok || !data.ok) return;
       labResult.hidden = false;
       const dec = $("labDecision");
+      // v26: monotonic sequence so tests and operators can tell a fresh lab result from the previous one.
+      labSeq += 1;
+      dec.dataset.labSeq = String(labSeq);
+      dec.dataset.labInput = clean;
       dec.textContent = data.decision === "EMERGENCY_LOCKED"
         ? "🚨 EMERGENCY_LOCKED"
         : data.decision === "SUPPRESSED"
           ? "✓ SUPPRESSED (false alarm blocked)"
           : "✓ CLEAR";
       dec.className = "lab-decision " + data.decision.toLowerCase();
-      $("labTiming").textContent = "Guardrail check: " + data.ms + " ms (2.2 ms p50 offline)";
+      $("labTiming").textContent = "Guardrail check: " + data.ms + " ms (" + offlineP50Label() + " ms p50 offline)";
       $("labMeta").textContent = "trade: " + (data.trade || "none") + " · priority: " + data.priority;
       const ul = $("labClauses");
       ul.replaceChildren();

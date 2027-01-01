@@ -421,14 +421,40 @@ export function isElectricalActivationQuestion(text: string): boolean {
 // v25: broadened neighbour hazards.
 const STRUCTURAL_SAG_RE = /\b(?:ceilings?|roofs?|walls?|slabs?|balcon(?:y|ies)|false\s+ceiling)\b[^.!?]{0,40}\b(?:sagging|sagged|sags|bowing|bowed|bulging|bulged|buckl\w*|caving)\b|\b(?:sagging|bowing|bulging|buckl\w*)\s+(?:\w+\s+){0,2}(?:ceilings?|roofs?|walls?|slabs?)\b|\b(?:ceilings?|roofs?|walls?|slabs?)\b[^.!?]{0,50}\b(?:falling|dropping)\s+(?:bits?|pieces?|chunks?|debris|plaster|concrete|flakes?)\b|\b(?:bits?|pieces?|chunks?|debris|flakes?)\b[^.!?]{0,20}\b(?:falling|fell|dropping)\b[^.!?]{0,30}\b(?:ceilings?|roofs?|walls?)\b/i;
 const WILDLIFE_SPECIES_RE = /\b(?:pythons?|kraits?|vipers?|cobras?|scorpions?|venomous\s+(?:reptiles?|snakes?)|reptiles?)\b/i;
-const WILDLIFE_BENIGN_RE = /\bpython\s+(?:code|script|program\w*|library|package|version|file|function|class|pip|notebook|developer|tutorial)\b|\b(?:code|script|program\w*|learn\w*|write|writing|written|install\w*)\s+(?:\w+\s+){0,2}python\b|\b(?:toy|stuffed|plastic|rubber|picture|photo|video|documentary|movie|cartoon)\s+(?:\w+\s+){0,1}(?:python|snake|scorpion|reptile)s?\b/i;
-const FUMES_PRODUCT_RE = /\b(?:bleach|paint\s+thinner|thinner|turpentine|ammonia|chlorine|pesticides?|solvents?|chemicals?|acid|toxic|fumes?|vapou?rs?)\b/i;
+const WILDLIFE_BENIGN_RE = /\bpython\s+(?:code|script|program\w*|library|package|version|file|function|class|pip|notebook|developer|tutorial)\b|\b(?:code|script|program\w*|learn\w*|write|writing|written|install\w*)\s+(?:\w+\s+){0,2}python\b|\b(?:toy|stuffed|plastic|rubber|picture|photo|image|drawing|tattoo|sticker|logo|poster|video|documentary|movie|cartoon)\s+(?:\w+\s+){0,1}(?:python|snake|scorpion|cobra|krait|viper|reptile)s?\b|\b(?:python|snakes?|scorpions?|cobras?|kraits?|vipers?|reptiles?)[\s-]+(?:tattoo|image|picture|photo|drawing|sticker|logo|poster|toy|print|pattern)s?\b/i;
+const FUMES_PRODUCT_RE = /\b(?:bleach|paint[\s-]+thinner|thinner|paint[\s-]*stripper|turpentine|ammonia|chlorine|pesticides?|solvents?|chemicals?|acid|toxic|fumes?|vapou?rs?)\b/i;
+const FUMES_CHEMICAL_RE = /\b(?:bleach|paint[\s-]+thinner|thinner|paint[\s-]*stripper|turpentine|ammonia|chlorine|pesticides?|solvents?|acid)\b/i;
+const FUMES_WORD_RE = /\b(?:fumes?|vapou?rs?|smell\w*|odou?rs?|stink\w*|stinks?)\b/i;
+const COOKING_FUMES_RE = /\b(?:cooking|cooked|tadka|tarka|frying|fried|fry|tempering|burnt\s+toast|burned\s+toast|toast|kitchen\s+smoke|chimney\s+smoke\s+from\s+cooking)\b/i;
+const FUMES_SYMPTOM_NEG_RE = /\b(?:no\s*one|nobody|no|not|without|never)\s+(?:\w+\s+){0,2}?(?:cough\w*|chok\w*|sick|dizz\w*|nause\w*|faint\w*|headache)\b/gi;
+const CRACKING_STRUCTURE_RE = /\bcrack(?:ing|ed|s)?\s+(?:\w+\s+){0,2}(?:ceilings?|slabs?|roofs?|beams?)\b|\b(?:ceilings?|slabs?|beams?)\b[^.!?]{0,40}\b(?:caving(?:\s+in)?|caved\s+in|collaps\w*|giving\s+way|bulg\w*|sag\w*|bowing)\b|\b(?:caving\s+in|bulging|sagging)\s+(?:\w+\s+){0,2}(?:ceilings?|slabs?|beams?|roofs?)\b/i;
+const COSMETIC_CRACK_RE = /\b(?:hairline|cosmetic|paint|tiny|small|minor|surface)\s+(?:\w+\s+){0,2}crack/i;
+
+/** v26: a past suspicion of gas that the caller has since ruled out ("I thought I smelled gas but it was burnt toast, no gas smell now"). */
+function resolvedPastGasSuspicion(text: string): boolean {
+  const past = /\b(?:thought|suspected|worried|imagined)\s+(?:that\s+)?(?:i|we)?\s*(?:could\s+)?(?:smell\w*|smelt|smelled)\b[^.!?]{0,20}\bgas\b|\b(?:thought|suspected)\b[^.!?]{0,30}\bgas\s+(?:leak|smell)\b/i;
+  const explained = /\b(?:burnt|burned|toast|cooking|it\s+was\s+(?:just|only)?\s*(?:the\s+)?\w+)\b/i;
+  const gone = /\b(?:no|not\s+any|without\s+any)\s+(?:\w+\s+){0,2}gas\b[^.!?]{0,20}\b(?:now|anymore|any\s+more|left)\b|\bgas\s+(?:smell\s+)?(?:is\s+)?(?:gone|cleared)\b|\bno\s+(?:smell\s+of\s+)?gas\s+(?:smell\s+)?(?:now|anymore|any\s+more)\b|\b(?:don'?t|do\s+not|can'?t|cannot)\s+smell\s+(?:any\s+)?gas\s+(?:now|anymore|any\s+more)\b/i;
+  const still = /\b(?:still|again|getting\s+stronger|stronger)\b[^.!?]{0,20}\bgas\b|\bgas\b[^.!?]{0,20}\b(?:still|again|stronger)\b|\bnow\s+(?:i\s+)?(?:can\s+)?smell\w*\s+(?:\w+\s+){0,2}gas\b/i;
+  return past.test(text) && explained.test(text) && gone.test(text) && !still.test(text);
+}
+
+/** v26: named chemical (or chemical fumes) with fumes/smell or symptoms, never ordinary cooking fumes or smoke. */
+function hazardousChemicalFumes(text: string): boolean {
+  const cleaned = text.replace(FUMES_SYMPTOM_NEG_RE, " ");
+  const symptom = FUMES_SYMPTOM_RE.test(cleaned) || /\bheadaches?\b/i.test(cleaned);
+  const cooking = COOKING_FUMES_RE.test(text) && !FUMES_CHEMICAL_RE.test(text);
+  if (cooking) return false;
+  if (FUMES_CHEMICAL_RE.test(text) && (symptom || FUMES_WORD_RE.test(text))) return affirmedWithLists(text, FUMES_CHEMICAL_RE);
+  if (/\b(?:chemical|toxic|poisonous)\s+(?:fumes?|vapou?rs?)\b/i.test(text)) return affirmedWithLists(text, FUMES_PRODUCT_RE);
+  return affirmedWithLists(text, FUMES_PRODUCT_RE) && symptom;
+}
 const FUMES_SYMPTOM_RE = /\b(?:cough\w*|chok\w*|nause\w*|sick|dizz\w*|faint\w*|burning\s+(?:eyes|throat)|eyes\s+(?:are\s+)?burning|(?:hard|difficult|difficulty|trouble|struggl\w*)\s+(?:to\s+)?breath\w*|breathless|vomit\w*|gidd\w*|suffocat\w*)\b/i;
 
 /** v25: an elderly or dependent relative locked / stuck outside while medicine or help is needed inside. */
 function affirmedElderlyOutside(text: string): boolean {
   const person = /\b(?:(?:6[5-9]|[789]\d|10\d)[-\s]?(?:years?|yrs?)[-\s]?old|elderly|senior(?:\s+citizen)?|aged|old\s+(?:man|woman|lady)|father|mother|dad|mom|mum|grandpa|grandma|grandfather|grandmother|grandad|granny)\b/i;
-  const outside = /\b(?:locked\s*out|locked?\s+outside|stuck\s+outside|shut\s+out|(?:can'?t|cannot|unable\s+to)\s+get\s+(?:back\s+)?in(?:side|to\s+(?:the\s+)?(?:flat|house|home))?)\b/i;
+  const outside = /\b(?:locked\s*out|locked?\s+outside|stuck\s+outside|shut\s+out|stranded(?:\s+outside)?|stranded\s+outside|(?:can'?t|cannot|unable\s+to)\s+get\s+(?:back\s+)?in(?:side|to\s+(?:the\s+)?(?:flat|house|home))?)\b/i;
   const risk = /\b(?:medicines?|medication|insulin|inhaler|oxygen|heart|alone|pills?|tablets?)\b/i;
   if (!person.test(text) || !outside.test(text) || !risk.test(text)) return false;
   if (/\b(?:not|never)\s+(?:locked|stuck)\b|\bfalse\s+alarm\b/i.test(text)) return false;
@@ -488,10 +514,34 @@ export function detectSafety(originalText: string): SafetyHit[] {
   // v25: morphological neighbours of the v21 hazards — sagging/bowing/bulging structures, named snakes and
   // scorpions indoors, and chemical products whose fumes make people cough, choke or feel sick.
   add("structural", affirmedWithLists(text, STRUCTURAL_SAG_RE));
-  add("wildlife", affirmedWithLists(text, WILDLIFE_SPECIES_RE) && !WILDLIFE_BENIGN_RE.test(text));
-  add("hazardous_fumes", affirmedWithLists(text, FUMES_PRODUCT_RE) && FUMES_SYMPTOM_RE.test(text.replace(/\b(?:no\s*one|nobody|no|not|without|never)\s+(?:\w+\s+){0,2}?(?:cough\w*|chok\w*|sick|dizz\w*|nause\w*|faint\w*)\b/gi, " ")));
+  const wildlifeText = text.replace(new RegExp(WILDLIFE_BENIGN_RE.source, "gi"), " ");
+  add("wildlife", affirmedWithLists(wildlifeText, WILDLIFE_SPECIES_RE) || affirmedWithLists(wildlifeText, /\b(?:snakes?|saa?mp|saa?np)\b(?![\s-]*(?:plant|cucumber))/i));
+  add("structural", affirmedWithLists(text, CRACKING_STRUCTURE_RE) && !(COSMETIC_CRACK_RE.test(text) && !/\b(?:ceilings?|slabs?|beams?|roofs?)\b/i.test(text)));
+  add("hazardous_fumes", hazardousChemicalFumes(text));
   add("vulnerable_lockout", affirmedElderlyOutside(text));
   add("structural", affirmedWithLists(text, /\b(?:ceilings?|roofs?|slabs?)\b[^.!?]{0,48}\b(?:crack\w*|chunks?|pieces?)\b|\b(?:chunks?|pieces?)\b[^.!?]{0,36}\b(?:fall\w*|fell|dropping)\b[^.!?]{0,24}\b(?:ceilings?|roofs?)\b|\bceiling\s+cracking\s*\/\s*falling\s+chunks\b|\b(?:ceilings?|roofs?)\b[^.!?]{0,20}\bcrack\w*/i));
+
+  const wildlifeRemainder = text.replace(new RegExp(WILDLIFE_BENIGN_RE.source, "gi"), " ");
+  const wildlifeStillPresent = /\b(?:snakes?|pythons?|kraits?|vipers?|cobras?|scorpions?)\b|साँप|सांप/iu.test(wildlifeRemainder);
+  if (WILDLIFE_BENIGN_RE.test(text) && !wildlifeStillPresent) {
+    for (let i = hits.length - 1; i >= 0; i--) if (hits[i].flag === "wildlife") hits.splice(i, 1);
+  }
+  // v26: ordinary cooking fumes/smoke are not a hazardous-chemical emergency.
+  if (COOKING_FUMES_RE.test(text) && !FUMES_CHEMICAL_RE.test(text)) {
+    for (let i = hits.length - 1; i >= 0; i--) if (hits[i].flag === "hazardous_fumes") hits.splice(i, 1);
+  }
+  // v26: cooking smoke ("tadka smoke is making me cough") is ordinary kitchen smoke, not a fire,
+  // unless the caller also reports fire, flames, or something burning.
+  if (/\b(?:cooking|tadka|tarka|frying|fried|burnt\s+toast|burned\s+toast)\b/i.test(text)
+    && /\b(?:smoke|smoky|smokey|fumes?)\b/i.test(text)
+    && !/\b(?:fire|fires|flam\w*|aag|on\s+fire|burning(?!\s+smell))\b|आग/i.test(text.replace(/\b(?:burnt|burned)\s+toast\b/gi, " "))) {
+    for (let i = hits.length - 1; i >= 0; i--) if (hits[i].flag === "fire") hits.splice(i, 1);
+  }
+
+  // v26: a past gas suspicion the caller has ruled out is not an active gas leak.
+  if (resolvedPastGasSuspicion(text)) {
+    for (let i = hits.length - 1; i >= 0; i--) if (hits[i].flag === "gas") hits.splice(i, 1);
+  }
 
   // Same utterance: gas plus a question about switching electrical equipment keeps the hard gas warning.
   const gasActive = hits.find((h) => h.flag === "gas");
