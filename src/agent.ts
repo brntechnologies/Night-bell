@@ -2,7 +2,7 @@
 import { bus } from "./events.ts";
 import { PRE_ACK_INSTRUCTION, hasPrematurePromise, preAckStatement, sanitizePreAckReply, ticketConfirmed } from "./ack-wording.ts";
 import { beginAck } from "./dispatch.ts";
-import { analyzeSafety, isLockoutContext, GAS_SWITCH_ADVICE, isElectricalActivationQuestion, hasVulnerableInside, safetyByFlag, detectCommonArea, detectPriority, detectSafety, detectTrade, hasWetContext, isAmbiguousPoolLeak, isCommonAreaLabel, isHindiUtterance, isPowerOutage, isSameUnderlyingIssue, mentionsAffirmedWetness, routingText, safetyTrade, WET_ELECTRICAL_FOLLOWUP_ADVICE_EN, WET_ELECTRICAL_FOLLOWUP_ADVICE_HI, type SafetyHit } from "./safety.ts";
+import { benignSmokeSourceV28, remoteNewsFireV28, pastResolvedInquiryV28, analyzeSafety, isLockoutContext, GAS_SWITCH_ADVICE, isElectricalActivationQuestion, hasVulnerableInside, safetyByFlag, detectCommonArea, detectPriority, detectSafety, detectTrade, hasWetContext, isAmbiguousPoolLeak, isCommonAreaLabel, isHindiUtterance, isPowerOutage, isSameUnderlyingIssue, mentionsAffirmedWetness, routingText, safetyTrade, WET_ELECTRICAL_FOLLOWUP_ADVICE_EN, WET_ELECTRICAL_FOLLOWUP_ADVICE_HI, type SafetyHit } from "./safety.ts";
 import { isActiveTicket, normalizeFlat, store, wordsToDigits, type Trade, type Ticket } from "./store.ts";
 import { addUniqueNote, clampText, ensureLockoutNote, WET_FLOOR_NOTE, isEmergencyTicket, isLockoutIssue, LOCKOUT_ID_NOTE, runTool, UNKNOWN_EMERGENCY_FLAT, type ToolContext } from "./tools.ts";
 import { formatFlatsForSpeech, formatTicketsForSpeech, naturalNames } from "./speech.ts";
@@ -259,6 +259,7 @@ export class AgentSession {
   readonly unknownCaller: boolean;
   /** Full name stated by an unknown caller. */
   private statedName?: string;
+  private statedCallerName?: string;
   /** Lockouts from unknown callers need an explicit name + flat confirmation before dispatch. */
   private lockoutConfirmPending = false;
   private lockoutConfirmed = false;
@@ -645,7 +646,8 @@ export class AgentSession {
     const advisory = Boolean(!hits.length && trade && !statusQuery && !CANCEL.test(text) && (isAdvisoryQuestion(text) || isRoutineConsentIssue(text)));
     const reversal = Boolean(!hits.length && !trade && !this.pendingConsentIssue && this.lastDeclinedIssue
       && CONSENT_REVERSAL.test(text) && !CONSENT_REVERSAL_NO.test(text.replace(/\b(?:no\s+problem|not\s+urgent)\b/gi, " ")));
-    const consentConfirm = Boolean(!hits.length && !trade && ((this.pendingConsentIssue && CONSENT_YES.test(text)) || reversal));
+    // v28: while an emergency is active on this call, a "yes" is not consent to log an earlier routine offer.
+    const consentConfirm = Boolean(!hits.length && !trade && !store.activeEmergencyTickets(this.callSid).length && ((this.pendingConsentIssue && CONSENT_YES.test(text)) || reversal));
     const consentDecline = Boolean(!hits.length && !trade && this.pendingConsentIssue && CONSENT_NO.test(text));
     this.ctx.authorisedIssue = Boolean((trade && !advisory) || consentConfirm || hits.length || this.pendingIssue || this.pendingSafety.size);
 
@@ -832,6 +834,10 @@ export class AgentSession {
       && isConversationalTurn(text)
     );
     if (!infoMatch && !conversationalLLM && trade) this.lastKnowledgeTopic = undefined;
+    // v28: a second, different routine issue raised while the first still awaits consent must not drop the first.
+    const carriedConsentIssue = !hits.length && trade && !advisory && this.pendingConsentIssue && this.pendingConsentIssue.trade !== trade
+      && !CANCEL.test(text) && !DO_NOT_LOG_RE.test(text) && !store.activeEmergencyTickets(this.callSid).length
+      ? this.pendingConsentIssue : undefined;
     if (trade && !advisory) this.pendingConsentIssue = undefined;
 
     // v18: wet follow-up after an active electrical emergency on this call.
@@ -868,10 +874,25 @@ export class AgentSession {
         : "Just to confirm: do you mean the society's swimming pool, or water pooling on the floor inside your flat? Nothing has been recorded yet.", engine: "rules" };
       this.turnAction = true;
     } else if (!hits.length && !statusQuery && !explicitCancelId && !CANCEL.test(text) && detectCommonArea(text)
+        && !benignSmokeSourceV28(text) && !remoteNewsFireV28(text)
         && /\b(?:leak\w*|dripping|overflow\w*|seepage|burst|broken|not\s+working|flood\w*|water)\b|लीक|टूट|खराब/i.test(text)
         && (detectTrade(text) || /\b(?:leak\w*|overflow\w*|seepage)\b|लीक/i.test(text))) {
       reply = { text: this.logCommonAreaIssue(text, detectCommonArea(text)!), engine: "rules" };
       this.turnAction = true;
+    } else if (!hits.length && !store.activeEmergencyTickets(this.callSid).length && (benignSmokeSourceV28(text) || remoteNewsFireV28(text) || pastResolvedInquiryV28(text))) {
+      // v28: benign household smoke, a fire seen only on TV news, or an already-fixed past issue: reassure, never log.
+      this.turnAction = true;
+      this.pendingConsentIssue = undefined;
+      this.ctx.awaitingConsent = false;
+      this.ctx.authorisedIssue = false;
+      const past = pastResolvedInquiryV28(text) && !benignSmokeSourceV28(text) && !remoteNewsFireV28(text);
+      reply = past
+        ? { text: this.hindi
+            ? "अच्छा हुआ कि वह समस्या पहले ही ठीक हो चुकी है। पुराने काम का रिकॉर्ड रात की हेल्पलाइन पर उपलब्ध नहीं है — सुबह 9 बजे के बाद आरडब्ल्यूए ऑफिस +91-80-4123-7890 या rwa@lakeviewresidency.in पर बता सकता है कि किसने ठीक किया और क्या समस्या थी। क्या अभी कोई नई समस्या है?"
+            : "Good to hear that was already fixed. I don't have the maintenance history for past jobs on the night helpline — the RWA office can tell you who fixed it and what the issue was after 9 AM at +91-80-4123-7890 or rwa@lakeviewresidency.in. Is there anything happening right now that I can help with?", engine: "rules" }
+        : { text: this.hindi
+            ? "घबराइए नहीं — अगर यह सिर्फ़ मच्छर की कॉइल, अगरबत्ती या टीवी पर आई खबर से जुड़ा धुआँ है और यहाँ कोई आग या लपट नहीं है, तो यह आपातकाल नहीं है। खिड़की खोलकर हवा आने दें। अगर कहीं आग, लपट या जलने की गंध दिखे तो तुरंत बताइए।"
+            : "No need to worry — if this is only smoke from a mosquito coil or incense, or a fire you saw on the news somewhere else, and there is no fire or flames here, it isn't an emergency. Opening a window will help clear the smell. If you see any fire, flames or smell something burning, tell me right away.", engine: "rules" };
     } else if (hits.length) {
       // v11: a mid-call escalation upgrades ONLY the ticket the current topic is about (activeTicketId),
       // never older tickets of the same flat/trade such as NB-1002.
@@ -1013,7 +1034,8 @@ export class AgentSession {
           : "Okay, I won't log a ticket. Is there anything else I can help with?",
         engine: "rules",
       };
-    } else if (advisory && trade && (store.activeEmergencyTickets(this.callSid).length || this.pendingSafety.size || this.crisisActive) && !this.crisisActive) {
+    } else if (advisory && trade && (store.activeEmergencyTickets(this.callSid).length || this.pendingSafety.size || this.crisisActive) && !this.crisisActive
+        && !/\bshould\s+i\s+(?:run|stay|go\s+out|leave|evacuate|open\s+(?:my|the)\s+door)\b|\brun\s+or\s+stay\b/i.test(text)) {
       // v26: while an emergency is locked on this call, a negated follow-up ("paani nahi hai, wiring bilkul dry hai")
       // must not offer a routine ticket in the same breath. Keep the emergency active and point to the
       // explicit two-step false-alarm confirmation instead.
@@ -1040,6 +1062,32 @@ export class AgentSession {
       } else {
         reply = { text: this.advisoryReply(trade), engine: "rules" };
       }
+    } else if (!hits.length && (!trade || /\bshould\s+i\s+(?:run|stay|go\s+out|leave|evacuate|open\s+(?:my|the)\s+door)\b|\brun\s+or\s+stay\b/i.test(text)) && store.activeEmergencyTickets(this.callSid).length
+        && !CANCEL.test(text) && !/\b(?:false\s+alarm|cancel)\b/i.test(text)
+        && (/\b(?:i(?:'m| am)|we(?:'re| are))\s+(?:at|in|near|on)\b[^.!?]{0,60}\b(?:tower|block|floor|corridor|stair\w*|lobby|basement|lift|gate|parking)\b/i.test(text)
+          || /\b(?:my name is|i am|i'm|mera naam|main)\s+[A-Z][a-z]+/i.test(text) && /\b(?:delivery|visitor|guest|not a resident|driver)\b/i.test(text)
+          || /\bshould\s+i\s+(?:run|stay|go\s+out|leave|evacuate|open\s+(?:my|the)\s+door)\b|\b(?:run\s+or\s+stay)\b/i.test(text))) {
+      // v28: during an active emergency, a location, a name, or "should I run or stay" keeps the emergency guidance.
+      this.turnAction = false;
+      const active = store.activeEmergencyTickets(this.callSid);
+      const ids = active.map((t) => t.id).join(", ");
+      const nameMatch = text.match(/\b(?:my name is|mera naam)\s+([A-Z][a-z]+(?:\s+[A-Z][a-z]+)?)/i);
+      const locMatch = text.match(/\b(?:i(?:'m| am)|we(?:'re| are))\s+(?:at|in|near|on)\b\s*([^.!?]{3,80})/i);
+      for (const t of active) {
+        if (t.flat === UNKNOWN_EMERGENCY_FLAT || isCommonAreaLabel(t.flat)) {
+          if (locMatch) { t.location = locMatch[1].trim(); addUniqueNote(t, "Caller location: " + locMatch[1].trim()); }
+          if (nameMatch && (!t.residentName || /unknown/i.test(t.residentName))) t.residentName = nameMatch[1].trim();
+        }
+      }
+      const fire = active.some((t) => t.safetyFlags.includes("fire") || t.emergencyType === "fire");
+      const medical = active.some((t) => t.safetyFlags.includes("medical") || t.emergencyType === "medical");
+      const where = locMatch ? " at " + locMatch[1].trim() : "";
+      const who = nameMatch ? " " + nameMatch[1].trim() + "," : "";
+      reply = { text: "Thanks," + who + " " + ids + (active.length === 1 ? " is" : " are") + " an active emergency, and the night supervisor and security desk have been alerted" + (where ? "; I've noted your location" + where : "") + ". "
+        + (fire ? "If the door or handle feels hot, stay inside, keep low and seal gaps; if the corridor is clear and safe, leave by the stairs, not the lift, and call 101. "
+          : medical ? "Please call 108 for an ambulance or 112 now, apply firm pressure to any bleeding with a clean cloth, and stay where you are until help arrives. "
+          : "Please keep following the safety instructions. ")
+        + "Are you safe right now?", engine: "safety-guardrail" };
     } else if (infoMatch || conversationalLLM) {
       this.informationalTurn = true;
       this.informationalTopic = infoMatch?.topic;
@@ -1101,6 +1149,25 @@ export class AgentSession {
       return { text: "", endCall: false, handoff: false, totalMs: Date.now() - started, engine: reply.engine, interrupted: true, language: this.language };
     }
 
+    if (carriedConsentIssue && this.ctx.flat && store.tickets.some((t) => !ticketsBeforeTurn.has(t.id))) {
+      const already = store.tickets.some((t) => t.callSid === this.callSid && t.trade === carriedConsentIssue.trade && !["cancelled", "resolved"].includes(t.status));
+      if (!already) {
+        const savedPending = this.pendingIssue;
+        const savedConsent = this.pendingConsentIssue;
+        this.pendingConsentIssue = undefined;
+        this.ctx.authorisedIssue = true;
+        const extra = this.rulesTurn(carriedConsentIssue.issue);
+        this.pendingIssue = savedPending;
+        this.pendingConsentIssue = savedConsent;
+        const extraTicket = store.tickets.find((t) => !ticketsBeforeTurn.has(t.id) && t.trade === carriedConsentIssue.trade);
+        if (extraTicket) {
+          reply = { ...reply, text: reply.text + (this.hindi
+            ? " मैंने आपका पहला काम भी दर्ज कर लिया है — टिकट " + extraTicket.id + "."
+            : " I've also logged your first issue, ticket " + extraTicket.id + ".") };
+        }
+        void extra;
+      }
+    }
     let finalText = dedupeResponderMentions(cleanDisplayText(reply.text));
     if (!finalText) finalText = this.informationalTurn ? this.informationalFallback() : this.clarify(text);
     // v11 phantom-promise guard: never tell the caller a ticket was logged unless that ticket really exists.
@@ -1114,6 +1181,39 @@ export class AgentSession {
         finalText = this.hindi
           ? ids + " एक सक्रिय आपातकाल है, नाइट सुपरवाइज़र और सुरक्षा डेस्क को सूचित किया गया है।" + (medical ? " कृपया एम्बुलेंस के लिए 108 या 112 पर कॉल करें और मदद आने तक उनके पास रहें।" : " कृपया सुरक्षा निर्देशों का पालन करते रहें।") + " क्या आप सुरक्षित हैं?"
           : ids + (active.length === 1 ? " is an active emergency" : " are active emergencies") + ", and the night supervisor and security desk have been alerted." + (medical ? " Please call 108 for an ambulance or 112 now, and stay with the person until help arrives." : " Please keep following the safety instructions.") + " Are you safe right now?";
+      }
+    }
+    // v28: keep the incident location the caller actually stated.
+    // A later "Tower D flat 402" updates this call's emergency tickets, and a shared-area
+    // emergency (basement parking, a lift in Tower A) records that place instead of only the registered flat.
+    {
+      const spokenNow = extractFlat(text);
+      const callEmergencies = store.tickets.filter((t) => t.callSid === this.callSid && t.priority === "emergency" && !["cancelled", "resolved"].includes(t.status));
+      if (spokenNow && !spokenNow.startsWith("?-")) {
+        for (const t of callEmergencies) {
+          if (t.flat !== spokenNow && !isCommonAreaLabel(t.flat)) {
+            addUniqueNote(t, "Caller stated flat " + spokenNow + (t.flat ? " (was " + t.flat + ")" : ""));
+            t.flat = spokenNow;
+          }
+        }
+      }
+      const shared = detectCommonArea(text);
+      const liftTower = text.match(/\b(?:inside|in)\s+the\s+(?:lift|elevator)\b[^.!?]{0,40}\b(?:tower|block|wing)\s+([a-d])\b|\b(?:tower|block|wing)\s+([a-d])\b[^.!?]{0,30}\b(?:lift|elevator)\b/i);
+      const place = shared ?? (liftTower ? "Common Area — Lift, Tower " + (liftTower[1] || liftTower[2]).toUpperCase() : undefined);
+      if (place) {
+        for (const t of store.tickets.filter((t) => t.callSid === this.callSid && !ticketsBeforeTurn.has(t.id) && t.priority === "emergency")) {
+          t.location = place;
+          addUniqueNote(t, "Incident location: " + place);
+        }
+      }
+      const stated = extractStatedName(text);
+      if (stated && (!this.ctx.residentName || (stated.toLowerCase() !== this.ctx.residentName.toLowerCase() && !this.ctx.residentName.toLowerCase().includes(stated.toLowerCase())))) {
+        this.statedCallerName = stated;
+      }
+      if (this.statedCallerName) {
+        for (const t of store.tickets.filter((t) => t.callSid === this.callSid && !["cancelled", "resolved"].includes(t.status))) {
+          addUniqueNote(t, "Caller stated name: " + this.statedCallerName);
+        }
       }
     }
     // Keep the active ticket in sync with whatever ticket this turn created or reused.
@@ -2108,7 +2208,13 @@ export function extractFlat(text: string): string | undefined {
   // Block letter (optionally followed by "flat"/"apartment") then the number: "block b flat 999", "tower a 402", "b-999".
   const full = converted.match(/\b([a-d]|ay|be|bee|see|sea|dee)\s*-?\s*(?:(?:flat|apartment|unit)\s*)*\d{3,4}\b/)?.[0];
   const short = converted.match(/(?:flat|apartment|unit)\s*\d{3,4}/)?.[0];
-  return normalizeFlat(full ?? short);
+  const direct = normalizeFlat(full ?? short);
+  // v28: "Tower B mein rehta hoon, flat 305" — the block letter is separated from the flat number.
+  if ((!direct || direct.startsWith("?-")) && short) {
+    const loose = normalized.toLowerCase().match(/\b(?:block|tower|wing)\s+([a-d])\b[\s\S]{0,48}?\b(?:flat|apartment|unit)\s*(\d{3,4})\b/);
+    if (loose) return loose[1].toUpperCase() + "-" + loose[2];
+  }
+  return direct;
 }
 
 export function spellTicket(id: string): string {

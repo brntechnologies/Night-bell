@@ -1,6 +1,6 @@
 // Tool layer: the actions NightBell can take on a call. Shared by the LLM agent and the offline rule-based agent.
 import { bus } from "./events.ts";
-import { detectPriority, GAS_SWITCH_ADVICE, isElectricalActivationQuestion, detectSafety, detectTrade, isCommonAreaLabel, isSameUnderlyingIssue, safetyTrade, safetyByFlag, sanitizeNoteText } from "./safety.ts";
+import { benignSmokeSourceV28, remoteNewsFireV28, pastResolvedInquiryV28, detectPriority, GAS_SWITCH_ADVICE, isElectricalActivationQuestion, detectSafety, detectTrade, isCommonAreaLabel, isSameUnderlyingIssue, safetyTrade, safetyByFlag, sanitizeNoteText } from "./safety.ts";
 import {
   store, normalizeFlat, isoNow,
   type Priority, type Ticket, type Trade,
@@ -286,6 +286,11 @@ export function runTool(name: string, args: Record<string, unknown>, ctx: ToolCo
       && (args.trade === "electrical" || args.emergency_type === "electrical_hazard"
         || (name === "create_ticket" && detectTrade(String(args.issue ?? "")) === "electrical"))) {
     guard = { ok: false, data: { error: "unsafe_during_gas_emergency", message: GAS_SWITCH_ADVICE }, summary: "Blocked electrical work during an active gas emergency." };
+  } else if ((name === "create_ticket" || name === "dispatch_technician") && ctx.lastUtterance
+      && (benignSmokeSourceV28(ctx.lastUtterance) || remoteNewsFireV28(ctx.lastUtterance) || pastResolvedInquiryV28(ctx.lastUtterance))) {
+    // v28: mosquito-coil / incense smoke, a fire seen only on TV news, or a past problem already fixed
+    // must not create a maintenance or emergency ticket.
+    guard = { ok: false, data: { error: "no_ticket_needed", message: "No ticket is needed for this. Reassure the caller briefly; do not log or dispatch." }, summary: "Not created: benign household smoke, news-only report, or already-fixed past issue" };
   } else if (ctx.enforced && (name === "create_ticket" || name === "dispatch_technician")) {
     const unknownEmergencyCreate = name === "create_ticket" && args.location === UNKNOWN_EMERGENCY_FLAT
       && (args.priority === "emergency" || typeof args.emergency_type === "string");

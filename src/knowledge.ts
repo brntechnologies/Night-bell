@@ -317,6 +317,14 @@ export function communityQuestion(text: string): KnowledgeMatch | undefined {
     if (!(best.topic.id === "quiet-hours" && isQuestion && /\b(?:rules|hours|timings|policy)\b/.test(q))) return undefined;
   }
 
+  // v28: a rattling / wobbling appliance (ceiling fan, fridge, washing machine, AC) is a maintenance fault,
+  // not a neighbour noise complaint, even when the caller asks whether someone can look at it tomorrow.
+  if (["noise-complaint", "quiet-hours"].includes(best.topic.id)
+      && /\b(?:fans?|fridge|refrigerator|washing\s+machine|a\.?c|air\s+conditioner|motor|pump|exhaust|cooler|geyser|lift|elevator)\b/.test(q)
+      && /\b(?:rattl\w*|wobbl\w*|vibrat\w*|grind\w*|buzz\w*|humm\w*|squeak\w*|shak\w*|making\s+(?:a\s+)?(?:loud\s+)?noise)\b/.test(q)
+      && !/\b(?:neighbou?rs?|padosi|upstairs|downstairs|next\s+door|party|music)\b|पड़ोस/.test(q)) {
+    return undefined;
+  }
   if (isQuestion) return best;
   // Short topic-only utterances: "quiet hours", "EV charging", "water tank schedule".
   const words = q.split(" ").filter(w => !STOP.has(w));

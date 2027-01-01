@@ -504,6 +504,45 @@ function benignWildlifeMentionV27(text: string): boolean {
   return (media.test(text) || harmless.test(text)) && (harmless.test(text) || !/\b(?:scared|afraid)\b[^.!?]{0,20}\b(?:real|snake)\b/i.test(text) || media.test(text));
 }
 
+/** v28: lift suddenly dropped / jerked / shook and stopped, with people inside. */
+const LIFT_DROP_RE = /\b(?:lift|elevator)\b[^.!?]{0,40}\b(?:dropped|free[\s-]?fall\w*|fell\s+(?:down\s+)?(?:\w+\s+){0,2}(?:floor|feet|foot)|plung\w*|jerk\w*|shaking\s+(?:badly|violently)|stopped\s+(?:suddenly|again)|sudden\s+drop)\b|\b(?:dropped|fell)\b[^.!?]{0,30}\b(?:lift|elevator)\b/i;
+const LIFT_OCCUPIED_RE = /\b(?:inside\s+(?:the\s+)?(?:lift|elevator)|in\s+(?:the\s+)?(?:lift|elevator)|with\s+me|stuck|trapped|can'?t\s+(?:get\s+)?out|open\s+it|pressing\s+(?:every|the)\s+button|alarm)\b/i;
+const RAILING_ADVICE = "Please move the child well away from the railing and keep holding them. Don't lean on or touch the railing. I'm alerting security and the night supervisor now. ";
+/** v28: Roman-Hindi cardiac symptoms, choking, and collapse phrasing. */
+const MEDICAL_V28_RE = /\b(?:seene|seenay|sine|chhati|chaati|chest)\s+(?:mein|me|mai|main)\s+(?:bahut\s+|bohot\s+|tez\s+|zyada\s+)?dard\b|\b(?:dil|heart)\s+(?:ka\s+)?(?:daura|attack)\b|\bcardiac\s+arrest\b|\bchok(?:e|es|ed|ing)\b|\b(?:face|lips|hont)\s+(?:is\s+|are\s+)?(?:turning|turned|going)\s+blue\b|\b(?:gir| गिर)\s*(?:gaya|gayi|pada|padi)\b[^.!?]{0,30}\b(?:behosh|unconscious)\b|सीने\s*में\s*दर्द|दम\s*घुट/iu;
+/** v28: loose / broken balcony railing with a child or toddler nearby is a fall hazard. */
+const RAILING_CHILD_RE = /\b(?:railings?|grill|parapet|balcony\s+(?:wall|barrier))\b[^.!?]{0,60}\b(?:loose|shak(?:y|ing)|moving|wobbl\w*|broken|coming\s+off|bolts?\s+(?:are\s+|is\s+)?(?:gone|missing|loose)|detached)\b|\b(?:loose|shak(?:y|ing)|wobbl\w*|broken)\s+(?:\w+\s+){0,2}(?:railings?|grill|parapet)\b/i;
+const CHILD_NEAR_RE = /\b(?:toddlers?|child|children|kids?|baby|babies|son|daughter|bacch\w*|bachch\w*|beta|beti)\b|बच्च/iu;
+/** v28: someone outside trying to open / forcing the door or rattling the handle. */
+const INTRUSION_ATTEMPT_RE = /\b(?:darwa?za|darwaja|door)\s+(?:\w+\s+){0,2}(?:kholne\s+(?:ki|ka)\s+(?:try|koshish)|todne\s+(?:ki|ka)\s+(?:try|koshish))\b|\b(?:try(?:ing)?|attempt(?:ing)?|tried)\s+to\s+(?:open|force|break)\s+(?:\w+\s+){0,3}(?:door|lock)\b|\b(?:door\s*handle|handle)\b[^.!?]{0,30}\b(?:jingl\w*|rattl\w*|turning|trying|being\s+tried)\b|\b(?:forcing|prying)\s+(?:\w+\s+){0,2}(?:door|lock)\b|\bsomeone\s+(?:is\s+)?(?:outside|bahar)\b[^.!?]{0,40}\b(?:door|darwa?za)\b[^.!?]{0,30}\b(?:pull\w*|push\w*|bang\w*|hit\w*|khinch\w*)\b|दरवाज़ा\s*खोलने\s*की\s*कोशिश|दरवाजा\s*खोलने\s*की\s*कोशिश/iu;
+const BENIGN_DOOR_RE = /\b(?:delivery|courier|amazon|swiggy|zomato|security\s+guard|watchman|my\s+(?:husband|wife|son|daughter|mother|father|mom|dad)|i\s+(?:am|'m)\s+trying\s+to\s+open)\b/i;
+
+/** v28: smoke from a mosquito coil or incense, with no fire, flames or anything burning (other than the coil/stick itself). */
+export function benignSmokeSourceV28(text: string): boolean {
+  const source = /\b(?:mosquito\s+(?:coil|repellent|mat)|coil|agarbattis?|incense(?:\s+sticks?)?|dhoop(?:\s+batti)?|sambrani)\b|अगरबत्ती|मच्छर\s*कॉइल/iu;
+  if (!source.test(text) || !/\b(?:smoke|smoky|smokey|dhua\w*|smell\w*)\b|धुआ/i.test(text)) return false;
+  const cleaned = text.replace(/\b(?:mosquito\s+)?coil\s+(?:is\s+|was\s+)?burning\b|\bburning\s+(?:mosquito\s+)?coil\b|\b(?:agarbattis?|incense(?:\s+sticks?)?)\s+(?:\w+\s+){0,1}burning\b/gi, " ");
+  const active = /\b(?:fire|fires|flam\w*|aag|on\s+fire|burning|burnt|burned|spreading|curtain|caught\s+fire|alarm|can'?t\s+breathe|thick\s+smoke)\b|आग/i;
+  return !active.test(cleaned);
+}
+
+/** v28: fire / earthquake mentioned only as TV or news about somewhere else, and the caller confirms all is normal here. */
+export function remoteNewsFireV28(text: string): boolean {
+  const media = /\b(?:tv|television|news|breaking\s+news|channel|newspaper|youtube|social\s+media)\b/i;
+  const normal = /\b(?:everything|all|it)\s+(?:is|was|'s)\s+(?:fine|ok|okay|normal)\b|\bnothing\s+(?:is\s+)?(?:happening|wrong)\b|\b(?:here|outside)\b[^.!?]{0,20}\bnormal\b|\bsab\s+(?:theek|thik)\b/i;
+  const here = /\b(?:my|our)\s+(?:flat|building|tower|kitchen|floor|corridor|block)\b[^.!?]{0,30}\b(?:smoke|fire|flam\w*|burning)\b|\b(?:smoke|fire|flam\w*)\b[^.!?]{0,20}\b(?:in|from)\s+(?:my|our)\b/i;
+  return media.test(text) && normal.test(text) && !here.test(text);
+}
+
+/** v28: caller asks about a past problem that was already fixed ("last week ... tripped, the electrician came and fixed it, everything is fine now"). */
+export function pastResolvedInquiryV28(text: string): boolean {
+  const past = /\b(?:last\s+(?:week|month|night|monday|tuesday|wednesday|thursday|friday|saturday|sunday)|yesterday|\d+\s+days\s+ago|pichhle\s+hafte)\b/i;
+  const fixed = /\b(?:fixed|repaired|resolved|sorted\s+out|theek\s+kar\s+diya)\b/i;
+  const fine = /\b(?:everything|all|it)\s+(?:is|was|'s)\s+(?:fine|ok|okay|normal|working)(?:\s+now)?\b|\bfine\s+now\b|\bno\s+(?:issue|problem)\s+now\b/i;
+  const again = /\b(?:again|still|once\s+more|not\s+(?:fixed|working)|stopped\s+working|tripped\s+again|happening\s+again)\b/i;
+  return past.test(text) && fixed.test(text) && fine.test(text) && !again.test(text) && detectSafety(text).length === 0;
+}
+
 export function detectSafety(originalText: string): SafetyHit[] {
   let text = stripBenignHazardNames(originalText);
   const crisisRule = RULES.find((r) => r.flag === "crisis")!;
@@ -593,6 +632,24 @@ export function detectSafety(originalText: string): SafetyHit[] {
   // v27: snake documentary / checked and found to be an earthworm.
   if (benignWildlifeMentionV27(text)) {
     for (let i = hits.length - 1; i >= 0; i--) if (hits[i].flag === "wildlife") hits.splice(i, 1);
+  }
+
+  // v28: Qwen 4 Round 2 — fresh medical, fall-risk and intrusion phrasing.
+  add("medical", affirmedWithLists(text, MEDICAL_V28_RE));
+  add("structural", affirmedWithLists(text, RAILING_CHILD_RE) && CHILD_NEAR_RE.test(text) && !/\b(?:fixed|repaired|tightened)\b/i.test(text));
+  add("intrusion", affirmedWithLists(text, INTRUSION_ATTEMPT_RE) && !BENIGN_DOOR_RE.test(text));
+  // v28: people inside a lift that suddenly dropped, jerked or shook and stopped are trapped in the lift.
+  add("lift_entrapment", LIFT_DROP_RE.test(text) && LIFT_OCCUPIED_RE.test(text) && !/\b(?:not|nahi[n]?)\s+(?:\w+\s+){0,2}(?:inside|in)\s+(?:the\s+)?lift\b/i.test(text));
+  for (const h of hits) {
+    if (h.flag === "structural" && RAILING_CHILD_RE.test(text) && CHILD_NEAR_RE.test(text) && !/\b(?:ceilings?|slab|roof|wall)\b[^.!?]{0,30}\b(?:collaps\w*|crack\w*|falling)\b/i.test(text)) {
+      h.label = "Loose balcony railing with a child nearby";
+      h.advice = RAILING_ADVICE;
+    }
+  }
+  // v28: household smoke sources (mosquito coil, incense) and fire/earthquake reports seen on TV news
+  // elsewhere, with no fire, flames or burning reported here, are not a fire emergency.
+  if (benignSmokeSourceV28(text) || remoteNewsFireV28(text)) {
+    for (let i = hits.length - 1; i >= 0; i--) if (hits[i].flag === "fire") hits.splice(i, 1);
   }
 
   // v26: a past gas suspicion the caller has ruled out is not an active gas leak.
