@@ -101,7 +101,7 @@ export function isPersonalContactRequest(text: string): boolean {
 
 const WANTS_HUMAN = /\b(human|real person|someone real|supervisor|manager|operator|talk to (a|an) (person|human)|insaan se baat)\b/i;
 const WANTS_HUMAN_HI = /सुपरवाइज़र|सुपरवाइजर|मैनेजर|किसी इंसान|किसी व्यक्ति से/;
-const STATUS_Q = /\b(kya\s+hua|kya\s+update|update\s+(?:hai|do|batao|bataiye)|status\s+kya|status|update|where is|when (will|is)|how long|kab\s*(tak|aayega|aaega|ayega|aayegi|aaegi)|kitni\s*der|kitna\s*time|on (the|their) way|any news|aayega|aaega|ayega|aayegi)\b|कब तक|कब आएगा|कब आएगी|कब आएंगे|कब पहुंचेगा|कब पहुँचेगा|कितनी देर|कितना समय|स्थिति|स्टेटस|कहाँ तक|कहां तक|कहाँ है|कहां है|क्या हुआ|क्या अपडेट|अपडेट क्या|कोई अपडेट|पुष्टि हुई|स्वीकार किया|तकनीशियन आया|प्लंबर आया|\b(?:koi update|kya sthiti|stithi|haal kya|accept kiya|confirm hua|confirm kiya)\b/i;
+const STATUS_Q = /\b(kya\s+hua|kya\s+update|update\s+(?:hai|do|batao|bataiye)|status\s+kya|status|update|where is|when (will|is)|how long|kab\s*(tak|aayega|aaega|ayega|aayegi|aaegi)|kitni\s*der|kitna\s*time|on (the|their) way|any news|aayega|aaega|ayega|aayegi|who(?:'s|\s+is|\s+will\s+be)?\s+coming|is\s+(?:anyone|someone|somebody)\s+coming|who\s+is\s+(?:handling|fixing|assigned)|who\s+will\s+(?:come|fix))\b|कब तक|कब आएगा|कब आएगी|कब आएंगे|कब पहुंचेगा|कब पहुँचेगा|कितनी देर|कितना समय|स्थिति|स्टेटस|कहाँ तक|कहां तक|कहाँ है|कहां है|क्या हुआ|क्या अपडेट|अपडेट क्या|कोई अपडेट|पुष्टि हुई|स्वीकार किया|तकनीशियन आया|प्लंबर आया|\b(?:koi update|kya sthiti|stithi|haal kya|accept kiya|confirm hua|confirm kiya)\b/i;
 const FALSE_ALARM = /\bfalse\s+alarm\b|\b(?:galat|jhutha|jhootha)\s+alarm\b|फ़ॉल्स अलार्म|फॉल्स अलार्म|गलत अलार्म/i;
 const CANCEL = /\b(cancel|fixed (it|now)|resolved|sorted now|no longer needed|theek ho gaya)\b|रद्द|ठीक हो गया|ठीक हो गई/i;
 const YES = /^\s*(yes|yeah|yep|correct|right|haan|ha|sahi|that'?s right|ok(ay)?)\b|^\s*(हाँ|हां|जी हाँ|सही)/i;
@@ -236,6 +236,8 @@ export class AgentSession {
   turns = 0;
   private providers: LLMProvider[];
   private pendingIssue?: string;
+  /** v27: common-area issue from an unknown caller, waiting for their name. */
+  private pendingCommonArea?: { issue: string; location: string };
   private pendingConsentIssue?: { issue: string; trade: Trade; priority: "routine" | "urgent" };
   /** Issue whose consent the caller declined ("No, leave it"); kept so a later "actually yes" can still log it. */
   private lastDeclinedIssue?: { issue: string; trade: Trade; priority: "routine" | "urgent" };
@@ -1063,6 +1065,11 @@ export class AgentSession {
       // Offline rules mode: generic chat gets a warm, helpful reply instead of "I didn't catch the exact issue".
       this.informationalTurn = !isUnintelligible(text);
       reply = { text: this.informationalTurn ? this.informationalFallback() : this.clarify(text), engine: "rules" };
+    } else if (this.unknownCaller && this.pendingCommonArea && this.statedName && turnName && !trade) {
+      const pc = this.pendingCommonArea;
+      this.pendingCommonArea = undefined;
+      this.pendingIssue = undefined;
+      reply = { text: this.logCommonAreaIssue(pc.issue, pc.location), engine: "rules" };
     } else if (this.unknownCaller && this.pendingIssue && this.ctx.flat && this.statedName && !trade && turnName) {
       // v25: the caller just gave the missing name; log the saved issue with the saved flat and this name.
       reply = { text: this.rulesTurn(this.pendingIssue), engine: "rules" };
@@ -1098,6 +1105,17 @@ export class AgentSession {
     if (!finalText) finalText = this.informationalTurn ? this.informationalFallback() : this.clarify(text);
     // v11 phantom-promise guard: never tell the caller a ticket was logged unless that ticket really exists.
     finalText = this.guardPhantomPromise(finalText, text, ticketsBeforeTurn);
+    // v27: while this call has an active emergency, never fall back to generic small talk.
+    if (finalText === GENERIC_CHAT_EN || finalText === GENERIC_CHAT_HI) {
+      const active = store.activeEmergencyTickets().filter((t) => t.callSid === this.callSid);
+      if (active.length) {
+        const ids = active.map((t) => t.id).join(", ");
+        const medical = active.some((t) => t.safetyFlags.includes("medical") || t.emergencyType === "medical");
+        finalText = this.hindi
+          ? ids + " एक सक्रिय आपातकाल है, नाइट सुपरवाइज़र और सुरक्षा डेस्क को सूचित किया गया है।" + (medical ? " कृपया एम्बुलेंस के लिए 108 या 112 पर कॉल करें और मदद आने तक उनके पास रहें।" : " कृपया सुरक्षा निर्देशों का पालन करते रहें।") + " क्या आप सुरक्षित हैं?"
+          : ids + (active.length === 1 ? " is an active emergency" : " are active emergencies") + ", and the night supervisor and security desk have been alerted." + (medical ? " Please call 108 for an ambulance or 112 now, and stay with the person until help arrives." : " Please keep following the safety instructions.") + " Are you safe right now?";
+      }
+    }
     // Keep the active ticket in sync with whatever ticket this turn created or reused.
     const createdNow = store.tickets.filter((t) => !ticketsBeforeTurn.has(t.id) && (!this.ctx.flat || t.flat === this.ctx.flat));
     if (createdNow.length) this.setActiveTicket(createdNow[0].id);
@@ -1206,6 +1224,12 @@ export class AgentSession {
       id = existing.id;
       existing.notes.push({ at: new Date().toISOString(), text: "Caller reported again: " + clampText(text) });
     } else {
+      // v27: an unverified unknown caller must be asked for their name, not told the ticket failed.
+      if (this.unknownCaller && !this.ctx.identityVerified) {
+        this.pendingCommonArea = { issue: clampText(text), location };
+        this.pendingIssue = clampText(text);
+        return this.hindi ? "दर्ज करने से पहले कृपया अपना पूरा नाम बताइए।" : "Before I log this, could you please tell me your full name?";
+      }
       const priority = detectPriority(text) === "routine" ? "urgent" : detectPriority(text);
       this.commonAreaForTurn = location;
       const created = runTool("create_ticket", { flat: location, issue: clampText(text), trade, priority, location }, this.ctx);
@@ -1245,7 +1269,9 @@ export class AgentSession {
     const ids = [...replyText.matchAll(/\bNB-?(\d{4})\b/gi)].map((m) => "NB-" + m[1]);
     const missing = ids.filter((id) => !store.findTicket(id));
     const flatTickets = this.ctx.flat ? store.openTicketsForFlat(this.ctx.flat) : [];
-    const anyReal = ids.some((id) => store.findTicket(id)) || flatTickets.length > 0;
+    // v27: common-area tickets are stored under the shared location, not the caller's flat.
+    const callTickets = store.tickets.filter((t) => t.callSid === this.callSid && !["cancelled", "resolved"].includes(t.status));
+    const anyReal = ids.some((id) => store.findTicket(id)) || flatTickets.length > 0 || callTickets.length > 0;
     if (!missing.length && anyReal) return replyText;
     // The reply promised a ticket that does not exist. If the caller consented (or reversed a decline), create it now.
     const issue = this.pendingConsentIssue ?? this.lastDeclinedIssue;
@@ -1661,6 +1687,15 @@ export class AgentSession {
     if (GREETING.test(last) || /^\s*(thank you|thanks|शुक्रिया|धन्यवाद)[\s!.।]*$/i.test(last) || isUnintelligible(last)
         || /\b(speak|talk|reply|continue)\s+(in\s+)?(english|hindi)\b/i.test(last)) {
       return this.clarify(last);
+    }
+    // v27: a follow-up about an already logged ticket ("send someone in the morning", "please log it") is not a handbook question.
+    const callTickets = store.tickets.filter((t) => t.callSid === this.callSid && !["cancelled", "resolved"].includes(t.status) && t.priority !== "emergency" && !t.safetyFlags.length);
+    if (callTickets.length && /\b(?:morning|later|tomorrow|daytime|log(?:ged)?\s+(?:it|this)|noted?|note\s+it|send\s+someone|follow\s*up|my\s+number)\b/i.test(last)) {
+      const t = callTickets[0];
+      const morning = /\b(?:morning|later|tomorrow|daytime)\b/i.test(last);
+      return this.hindi
+        ? "जी, यह पहले से टिकट " + t.id + " में दर्ज है।" + (morning ? " दिन की टीम सुबह इसका फ़ॉलो-अप करेगी।" : "") + " क्या कुछ और बताना है?"
+        : "Yes, this is already logged under ticket " + t.id + "." + (morning ? " I've noted that you'd prefer someone in the morning, and the daytime team will follow up." : "") + " Is there anything else I should know?";
     }
     if (isUnknownCommunityQuestion(last)) {
       return this.hindi ? UNKNOWN_KB_HI : UNKNOWN_KB_EN;
@@ -2149,7 +2184,7 @@ export function cleanForSpeech(s: string): string {
   return formatFlatsForSpeech(formatTicketsForSpeech(naturalNames(clean)));
 }
 
-const NAME_NOT_A_NAME = new Set(["problem", "issue", "leak", "leaking", "urgent", "emergency", "nothing", "fine", "good", "bad", "broken", "stuck", "done", "sure", "what", "why", "who", "how", "help", "waiting", "coming", "going", "calling", "outside", "inside", "home", "alone", "scared", "worried", "tired", "busy", "haan", "nahi", "theek", "ticket", "cancel", "stop", "hello", "hi", "thanks", "thank", "haan", "ji"]);
+const NAME_NOT_A_NAME = new Set(["staying", "visiting", "living", "calling", "standing", "sitting", "problem", "issue", "leak", "leaking", "urgent", "emergency", "nothing", "fine", "good", "bad", "broken", "stuck", "done", "sure", "what", "why", "who", "how", "help", "waiting", "coming", "going", "calling", "outside", "inside", "home", "alone", "scared", "worried", "tired", "busy", "haan", "nahi", "theek", "ticket", "cancel", "stop", "hello", "hi", "thanks", "thank", "haan", "ji"]);
 
 const NAME_STOP = new Set(["locked", "calling", "stuck", "in", "at", "from", "the", "a", "an", "having", "facing", "not", "unable", "outside", "inside", "here", "sorry", "fine", "ok", "okay", "sure", "flat", "block", "resident", "owner", "tenant", "guest", "yes", "no", "water", "leaking",
   "hai", "hain", "hoon", "hun", "hu", "bol", "se", "ka", "ki", "ke", "aur", "and", "mera", "meri", "main", "mein", "ji", "please", "call", "calling", "speaking", "flat", "block"]);
@@ -2210,6 +2245,12 @@ export function extractStatedName(text: string): string | undefined {
   const hi = clean.match(/मेरा\s+नाम\s+([\u0900-\u097F]+(?:\s+[\u0900-\u097F]+)?)/) ?? clean.match(/मैं\s+([\u0900-\u097F]+(?:\s+[\u0900-\u097F]+)?)\s+(?:बोल|हूँ|हूं)/);
   if (hi?.[1]) {
     const name = collectName(hi[1]);
+    if (name) return name;
+  }
+  // v27: "the resident's name is Mr. Rao" / "resident name is Rao" (a guest naming the resident they stay with).
+  const res = clean.match(/\bresident(?:'s|s)?\s+name\s+is\s+(.+)/i);
+  if (res?.[1]) {
+    const name = collectName(res[1].replace(/^\s*(?:mr|mrs|ms|miss|dr)\.?\s+/i, ""), true);
     if (name) return name;
   }
   // "Anil Kumar, flat B 999" / "Anil Kumar from B-999" / "Arjun Mehta, flat C-1204"

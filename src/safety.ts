@@ -49,7 +49,7 @@ const RULES: { flag: string; label: string; re: RegExp; advice: string; notify: 
   {
     flag: "medical",
     label: "Medical emergency",
-    re: /\b(chest\s*pain|unconscious|not\s*breathing|(?:isn'?t|is\s+not|ain'?t|wasn'?t|stopped)\s+breathing|no\s+breath(?:ing)?|heart\s*attack|collapsed|severe\s+bleeding|heavy\s+bleeding|bleeding\s+(?:heavily|badly|a\s+lot)|medical\s+emergency|behosh|behos\w*|saans\s+nahi[n]?\s+(?:aa|le)\s*rah\w*|saans\s+nahi[n]?\s+aa\s+rahi)\b|बेहोश|साँस\s*नहीं|सांस\s*नहीं/i,
+    re: /\b(chest\s*pain|unconscious|not\s*breathing|(?:isn'?t|is\s+not|ain'?t|wasn'?t|stopped)\s+breathing|no\s+breath(?:ing)?|heart\s*attack|collapsed|severe\s+bleeding|heavy\s+bleeding|bleeding\s+(?:heavily|badly|a\s+lot)|medical\s+emergency|behosh|behos\w*|saans\s+nahi[n]?\s+(?:aa|le)\s*rah\w*|saans\s+nahi[n]?\s+aa\s+rahi|stroke|facial\s+droop\w*|face\s+(?:is\s+)?droop\w*|slurr\w*\s+speech|(?:can\'?t|cannot|unable\s+to)\s+(?:feel|move)\s+(?:my\s+|his\s+|her\s+|the\s+)?(?:left\s+|right\s+|one\s+)?(?:arm|leg|side|hand)|(?:arm|leg|side|face)\s+(?:has\s+gone|is|feels?)\s+numb|numb\w*\s+(?:in\s+)?(?:my\s+|his\s+|her\s+)?(?:left|right)\s+(?:arm|leg|side)|(?:difficulty|trouble|problem|problems)\s+(?:in\s+)?breathing|breathing\s+(?:difficulty|problem|trouble)|saans\s+lene\s+(?:mein|me)\s+(?:dikkat|takl[ie]+f|pareshani|problem)|saans\s+(?:phool|chad)\w*|oxygen\s+(?:level\s+)?(?:gir|drop|falling|low)\w*|oxygen\s+gir\s*rah\w*)\b|बेहोश|साँस\s*नहीं|सांस\s*नहीं|लकवा|सांस\s*लेने\s*में\s*(?:दिक्कत|तकलीफ|तकलीफ़)/i,
     advice: "Please call 108 for an ambulance or 112 for the national emergency right now. Please stay with them until help arrives.",
     notify: ["Night supervisor", "Security desk"],
   },
@@ -57,7 +57,7 @@ const RULES: { flag: string; label: string; re: RegExp; advice: string; notify: 
     flag: "vulnerable_lockout",
     label: "Emergency lockout with a vulnerable person or hazard inside",
     re: /(?!)/,
-    advice: "Please stay calm and stay by the door. Keep talking to the child or anyone inside through the door, and tell them to stay away from the stove, gas and switches. Please confirm your flat number.",
+    advice: "Please stay calm and stay by the door. If someone is inside, keep talking to them through the door and tell them to stay away from the stove, gas and switches. If the person locked out is unwell, dizzy or needs oxygen or medicine, call 108 or 112 now. Please confirm your flat number.",
     notify: ["Night supervisor", "Security desk", "Emergency locksmith"],
   },
   {
@@ -91,7 +91,7 @@ const RULES: { flag: string; label: string; re: RegExp; advice: string; notify: 
   {
     flag: "flooding",
     label: "Major flooding",
-    re: /\b(flood\w*|pipe\s*(has\s*)?burst|burst\s*pipe|pouring|gushing|pipe\s*pha+t\w*|pa?ani\s+(?:bhar\w*|beh\w*))\b/i,
+    re: /\b(flood\w*|pipe\s*(has\s*)?burst|burst\s*pipe|pipe\s*pha+t\w*|pa?ani\s+(?:bhar\w*|beh\w*))\b/i,
     advice: "If it's safe, please turn off the flat's main water valve.",
     notify: ["Night supervisor", "On-shift plumber"],
   },
@@ -461,6 +461,49 @@ function affirmedElderlyOutside(text: string): boolean {
   return true;
 }
 
+/** v27: "pouring"/"gushing" is flooding only when water is what is pouring. */
+function waterPouring(text: string): boolean {
+  const re = /\b(?:water|paani|pani|rain\s*water|sewage)\b[^.!?;]{0,30}\b(?:pouring|gushing)\b|\b(?:pouring|gushing)\b[^.!?;]{0,20}\b(?:water|paani|pani|in|into|inside|through)\b/i;
+  if (!re.test(text)) return false;
+  if (/\b(?:fumes?|smoke|dhua\w*|gas|smell)\b[^.!?;]{0,15}\b(?:pouring|gushing)\b|\b(?:pouring|gushing)\b[^.!?;]{0,15}\b(?:fumes?|smoke|dhua\w*|gas)\b/i.test(text) && !/\b(?:water|paani|pani)\b[^.!?;]{0,30}\b(?:pouring|gushing)\b/i.test(text)) return false;
+  return affirmedWithLists(text, /\b(?:pouring|gushing)\b/i);
+}
+
+/** v27: a past gas suspicion explained by something harmless and reported as over. */
+function resolvedPastGasSuspicionV27(text: string): boolean {
+  const past = /\b(?:thought|suspected|worried)\b[^.!?]{0,40}\bgas\b/i;
+  const explained = /\b(?:but\s+)?(?:actually|turned\s+out|it\s+was|that\s+was)\b[^.!?]{0,60}\b(?:pressure\s+cooker|whistle|cooker|burnt|burned|toast|cooking|incense|agarbatti|matchstick|lighter)\b/i;
+  const gone = /\b(?:everything|all|it)\s+(?:is|was|'s)\s+(?:fine|ok|okay|normal)\s+now\b|\bfine\s+now\b|\bnothing\s+(?:is\s+)?wrong\b|\bno\s+(?:\w+\s+){0,2}gas\b|\bgas\s+(?:smell\s+)?(?:is\s+)?(?:gone|cleared)\b/i;
+  const still = /\b(?:still|again|getting\s+stronger|stronger)\b[^.!?]{0,20}\bgas\b|\bgas\b[^.!?]{0,20}\b(?:still|again|stronger|leak\w*)\b|\bnow\s+(?:i\s+)?(?:can\s+)?smell\w*\s+(?:\w+\s+){0,2}gas\b|\bsmell\w*\s+(?:of\s+)?gas\s+(?:now|again)\b/i;
+  return past.test(text) && explained.test(text) && gone.test(text) && !still.test(text);
+}
+
+/** v27: small cooking smoke that the caller says is over ("making paratha ... a little smoke ... it's fine now"). */
+function resolvedCookingSmoke(text: string): boolean {
+  const cooking = /\b(?:paratha|parotta|chapati|roti|dosa|cooking|cooked|tadka|tarka|frying|fried|fry|tempering|saute\w*|toast|baking|oven|kitchen\s+smoke)\b/i;
+  const small = /\b(?:little|bit\s+of|slight|small|some|thoda|minor)\s+(?:\w+\s+){0,2}(?:smoke|smoky|dhua\w*)\b|\bsmoke\b[^.!?]{0,30}\b(?:splutter\w*|splatter\w*)\b|\boil\s+splutter\w*/i;
+  const over = /\b(?:fine|ok|okay|clear|gone|settled)\s+now\b|\bnow\s+(?:it'?s\s+)?(?:fine|ok|okay|clear)\b|\bopened\s+(?:the\s+)?windows?\b|\bwindow\s+khol\b|\bno\s+(?:fire|flames?)\b/i;
+  const active = /\b(?:fire|fires|flam\w*|aag|on\s+fire|spreading|getting\s+(?:worse|thicker)|filling|thick\s+smoke|still\s+smok\w*|can'?t\s+breathe|alarm)\b|आग/i;
+  return cooking.test(text) && /\b(?:smoke|smoky|smokey)\b/i.test(text) && (small.test(text) || over.test(text)) && over.test(text) && !active.test(text.replace(/\b(?:burnt|burned)\s+toast\b/gi, " "));
+}
+
+/** v27: Hinglish/Hindi ritual or cooking smoke explicitly denied as fire ("diya jalaya ... thoda sa dhuan ... koi fire nahi hai"). */
+function deniedRitualSmoke(text: string): boolean {
+  const source = /\b(?:diya|diye|deepam|agarbatti|incense|dhoop|havan|puja|pooja|aarti|cooking|tadka)\b|अगरबत्ती|दीया|पूजा/i;
+  const deny = /\b(?:koi\s+)?(?:fire|aag)\s+(?:nahi[n]?|nai)\b|\b(?:nahi[n]?|nai)\s+(?:hai\s+)?(?:koi\s+)?(?:fire|aag)\b|\bno\s+fire\b|\bnot\s+(?:a\s+)?fire\b|आग\s*नहीं|कोई\s*आग\s*नहीं/i;
+  const active = /\b(?:flam\w*|spreading|thick\s+smoke|bahut\s+dhua\w*|on\s+fire|jal\s+rah\w*|alarm|can'?t\s+breathe)\b/i;
+  return source.test(text) && deny.test(text) && !active.test(text);
+}
+
+/** v27: snake mentioned only as media, or a suspected snake checked and found to be something harmless. */
+function benignWildlifeMentionV27(text: string): boolean {
+  const media = /\b(?:snakes?|pythons?|cobras?)\s+(?:\w+\s+){0,1}(?:documentary|movie|film|show|video|cartoon|episode)\b|\b(?:documentary|movie|film|show|video|cartoon|episode)\s+(?:\w+\s+){0,3}(?:snakes?|pythons?|cobras?)\b/i;
+  const harmless = /\b(?:it'?s|it\s+is|it\s+was|that'?s|that\s+is|was|is)\s+(?:just|only)?\s*(?:a\s+|an\s+)?(?:big\s+|small\s+)?(?:earthworm|worm|lizard|stick|rope|branch|twig|hose|pipe|toy)\b|\b(?:earthworm|worm|lizard)\b[^.!?]{0,30}\b(?:not|no)\s+(?:a\s+)?snake\b/i;
+  const present = /\b(?:snakes?|cobras?|pythons?|kraits?|vipers?)\b[^.!?]{0,30}\b(?:inside|in\s+(?:the\s+)?(?:flat|bedroom|kitchen|bathroom|room|house|balcony)|near|under|behind)\b|\b(?:there\s+is|there's|saw|spotted|see)\s+(?:a\s+)?(?:\w+\s+){0,1}(?:snake|cobra|python|krait|viper)\b/i;
+  if (present.test(text.replace(media, " "))) return false;
+  return (media.test(text) || harmless.test(text)) && (harmless.test(text) || !/\b(?:scared|afraid)\b[^.!?]{0,20}\b(?:real|snake)\b/i.test(text) || media.test(text));
+}
+
 export function detectSafety(originalText: string): SafetyHit[] {
   let text = stripBenignHazardNames(originalText);
   const crisisRule = RULES.find((r) => r.flag === "crisis")!;
@@ -502,7 +545,8 @@ export function detectSafety(originalText: string): SafetyHit[] {
   add("lift_entrapment", affirmedWithLists(text, /\b(?:lift|elevator)\b[^.]*\b(?:darwaza|darwaaza|door)\s*(?:nahi[n]?|nai)\s*khul\w*|\b(?:darwaza|darwaaza|door)\s*(?:nahi[n]?|nai)\s*khul\w*[^.]*\b(?:lift|elevator)\b|\b(?:lift|elevator)\s+(?:mein|me)\s+band\b|\b(?:main|hum|mai)\b[^.]*\b(?:lift|elevator)\b[^.]*\bband\b/i));
   add("lift_entrapment", /लिफ्ट|लिफ़्ट/.test(text) && /फंस|फँस|फसा|फंसी|फसे|अटक|फँसी/.test(text) && !/नहीं\s*(फंस|फँस|अटक)|कोई\s*नहीं/.test(text));
   add("medical", /सीने में दर्द|बेहोश|साँस नहीं|सांस नहीं|दिल का दौरा/.test(text));
-  add("flooding", affirmedWithLists(text, /\b(flood\w*|pipe\s*(has\s*)?burst|burst\s*pipe|pouring|gushing)\b/i) || (/बाढ़|पाइप फट/.test(text)));
+  add("flooding", affirmedWithLists(text, /\b(flood\w*|pipe\s*(has\s*)?burst|burst\s*pipe)\b/i) || (/बाढ़|पाइप फट/.test(text)));
+  add("flooding", waterPouring(text));
   add("flooding", affirmedWithLists(text, /\b(?:paani|pani)\s+bhar\w*|\bpipe\s*pha+t\w*|\b(?:paani|pani)\s+beh\s*rah[aie]\w*/i));
   // flooding was already added by the RULES loop through affirmedWithLists; the Devanagari case is added above.
   const hissingText = splitSafetySegments(text)
@@ -536,6 +580,19 @@ export function detectSafety(originalText: string): SafetyHit[] {
     && /\b(?:smoke|smoky|smokey|fumes?)\b/i.test(text)
     && !/\b(?:fire|fires|flam\w*|aag|on\s+fire|burning(?!\s+smell))\b|आग/i.test(text.replace(/\b(?:burnt|burned)\s+toast\b/gi, " "))) {
     for (let i = hits.length - 1; i >= 0; i--) if (hits[i].flag === "fire") hits.splice(i, 1);
+  }
+
+  // v27: Qwen 4 persona audit — resolved past gas suspicion explained by a pressure cooker / cooking.
+  if (resolvedPastGasSuspicionV27(text)) {
+    for (let i = hits.length - 1; i >= 0; i--) if (hits[i].flag === "gas") hits.splice(i, 1);
+  }
+  // v27: small cooking smoke reported as over, and ritual/cooking smoke explicitly denied as fire.
+  if (resolvedCookingSmoke(text) || deniedRitualSmoke(text)) {
+    for (let i = hits.length - 1; i >= 0; i--) if (hits[i].flag === "fire") hits.splice(i, 1);
+  }
+  // v27: snake documentary / checked and found to be an earthworm.
+  if (benignWildlifeMentionV27(text)) {
+    for (let i = hits.length - 1; i >= 0; i--) if (hits[i].flag === "wildlife") hits.splice(i, 1);
   }
 
   // v26: a past gas suspicion the caller has ruled out is not an active gas leak.
