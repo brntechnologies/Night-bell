@@ -755,6 +755,36 @@ export function detectSafety(originalText: string): SafetyHit[] {
   if (festiveFireworksV29(text) || mosquitoFoggingV29(text) || generatorExhaustSmokeV29(text)) {
     for (let i = hits.length - 1; i >= 0; i--) if (hits[i].flag === "fire") hits.splice(i, 1);
   }
+  // v30: Qwen 4 Round 4 — Indian idiom and ASR false-positive traps.
+  const drop = (flag: string) => { for (let i = hits.length - 1; i >= 0; i--) if (hits[i].flag === flag) hits.splice(i, 1); };
+  const realGasLeak = /\b(?:leak\w*|smell\w*|odou?r|hiss\w*|badb[uo]\w*|gandh\w*|leke|cylinder|sila?nder|regulator)\b|लीक|गंध|बदबू|सिलिंडर/i.test(text);
+  // "pet mein gas ban gayi hai" is stomach gas, not an LPG leak.
+  if (/\b(?:pet|pait|stomach|tummy)\s+(?:mein|me|main)\s+gas\b|\bgas\s+(?:ban\s+gayi|ban\s+gay\w*|banti|ban\s+rahi)\b|पेट\s*में\s*गैस/i.test(text) && !realGasLeak) drop("gas");
+  // Cooking tadka on a gas stove, explicitly not a fire, with no leak or gas smell.
+  if (/\b(?:tadka|tarka|tempering)\b/i.test(text) && /\bgas\s+stove\b|\bstove\b/i.test(text)
+    && /\b(?:koi\s+)?aag\s+nahi[n]?\b|\b(?:no|not\s+a)\s+fire\b|आग\s*नहीं/i.test(text) && !realGasLeak
+    && !/\b(?:flam\w*|smoke|burning)\b/i.test(text)) { drop("gas"); drop("fire"); }
+  // "current bill dekh ke shock lag gaya" is a figure of speech about the electricity bill.
+  if (/\bshock\s+(?:lag\w*|ho\s+gaya)\b/i.test(text) && /\b(?:bill|dekh\s*ke|dekhkar|price|amount)\b/i.test(text)
+    && !/\b(?:sparks?|sparking|jhatk\w*|short[\s-]?circuit\w*|current\s+lag\w*|switch\w*|socket|wir\w*|shock\s+(?:from|laga\s+(?:machine|appliance)))\b/i.test(text)) drop("electrical_hazard");
+  // A fire-brigade movie / film is not a fire in the building.
+  if (/\bfire(?:\s*brigade)?\b[^.!?]{0,30}\b(?:movie|film|serial|show|episode|web\s*series)\b|\b(?:movie|film|serial|show|episode|web\s*series)\b[^.!?]{0,30}\bfire\b/i.test(text)
+    && !/\b(?:flam\w*|smoke|smoking|burning|caught\s+fire|on\s+fire|aag\s+lag)\b|आग|धुआ/i.test(text)) drop("fire");
+  // A smoke alarm chirping because its battery is low is not a fire.
+  if (/\bsmoke\s+(?:alarm|detector)s?\b/i.test(text) && /\bbatter(?:y|ies)\b/i.test(text) && /\b(?:low|beep\w*|chirp\w*|change|replace)\b/i.test(text)
+    && !/\b(?:smoke\s+(?:is|was)?\s*(?:coming|everywhere|in)|smoky|flam\w*|burning|on\s+fire|aag)\b|आग|धुआ/i.test(text.replace(/\bsmoke\s+(?:alarm|detector)s?\b/gi, " "))) drop("fire");
+  // "chor bazaar" is a market, not a burglar.
+  if (/\bchor\s+baza+r\b/i.test(text) && !/\b(?:break[\s-]*in|intruder|burglar\w*|chori|robbery|todne|tोड़)\b|चोर\s*(?:घुस|आया)/i.test(text)) drop("intrusion");
+  // Filling a desert cooler / tank with water is not flooding.
+  if (/\b(?:desert\s+)?cooler\b|\b(?:fill\w*|bharna|bhar\s+do|bharna\s+hai)\b[^.!?]*\b(?:tank|bucket|drum)\b/i.test(text)
+    && /\b(?:paani|pani|water)\s+(?:bharna|bhar\w*)\b|\bfill\w*\b/i.test(text)
+    && !/\b(?:flood\w*|burst|overflow\w*|leak\w*|bhar\s+(?:gaya|gayi|raha|rahi))\b|बाढ़|फट/i.test(text)) drop("flooding");
+
+  // v30: pure Devanagari — someone trying to break the door down (intruder).
+  const devaNoNukta = text.replace(/\u093C/g, "");
+  if (/(?:दरवाजा|दरवाजे)[^।!?]{0,60}(?:तोड|तोडने)/.test(devaNoNukta)
+    || /(?:तोडने)\s*की\s*कोशिश[^।!?]{0,30}(?:दरवा|घर\s*में\s*घुस)/.test(devaNoNukta)) add("intrusion", !/(?:नहीं|मत)[^।!?]{0,20}तोड/.test(devaNoNukta));
+
   // v29: "electrical fire" with sparks is one electrical emergency, not a separate fire ticket.
   if (/\belectrical\s+fire\b/i.test(text) && hits.some((h) => h.flag === "electrical_hazard")
     && !/\b(?:flam\w*|smoke|smoking|burning\s+smell|on\s+fire|aag)\b|आग|धुआ/i.test(text.replace(/\belectrical\s+fire\b/gi, " "))) {

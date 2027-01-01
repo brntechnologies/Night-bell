@@ -329,6 +329,38 @@ export class AgentSession {
 
   private turnAction = false;
 
+  /**
+   * v30: a routine ticket the caller asked to schedule for later (tomorrow morning, sometime this week,
+   * next week, kal subah) must not quote a 2 AM "ETA ~30 min" dispatch. Say it is scheduled instead.
+   */
+  private scheduledSlotWording(text: string, utterance: string, before: Set<string>): string {
+    const callTickets = store.tickets.filter((t) => t.callSid === this.callSid && t.priority !== "emergency" && !["cancelled", "resolved"].includes(t.status));
+    if (!callTickets.length) return text;
+    const slotFromUtterance = scheduledRoutineRequest(utterance);
+    const target = callTickets.find((t) => !before.has(t.id)) ?? callTickets.find((t) => t.id === this.ticketId) ?? callTickets[callTickets.length - 1];
+    const slot = slotFromUtterance ?? scheduledSlotLabel(target.issue) ?? (target.notes.some((n) => /^Scheduled:/.test(n.text)) ? (target.notes.find((n) => /^Scheduled:/.test(n.text))!.text.replace(/^Scheduled:\s*/, "").replace(/\s*\(.*$/, "")) : undefined);
+    if (!slot) return text;
+    if (!before.has(target.id) || slotFromUtterance) addUniqueNote(target, "Scheduled: " + slot + " (daytime team to confirm the slot; not a night dispatch)");
+    let out = text;
+    const en = "scheduled for " + slot + " — the daytime team will confirm the slot in the morning";
+    out = out.replace(/\s*\((?:typical\s+)?ETA\s*~?\s*\d+\s*(?:min|mins|minutes)[^)]*\)/gi, "");
+    out = out.replace(/\band alerted ([A-Z][\w]*(?: desk)?)\s+—\s+waiting for confirmation/g, "and noted it for the " + target.trade + " team, " + en);
+    out = out.replace(/\bI've alerted ([A-Z][\w]*)\s+—\s+waiting for confirmation/g, "I've noted it for the " + target.trade + " team, " + en);
+    const hiSlot = slot === "tomorrow morning" ? "कल सुबह" : slot === "next week" ? "अगले हफ़्ते" : slot === "tomorrow" ? "कल" : "इस हफ़्ते";
+    out = out.replace(/\s*\(पुष्टि के बाद सामान्य समय लगभग \d+ मिनट\)/g, "");
+    // LLM Hindi wording: "... सूचित कर दिया है - पुष्टि का इंतज़ार है (स्वीकार होने पर आमतौर पर लगभग 20 मिनट ...)"
+    if (/[\u0900-\u097F]/.test(out) && /\d+\s*मिनट/.test(out) && /टिकट/.test(out)) {
+      out = out.replace(/\s*\([^)]*\d+\s*मिनट[^)]*\)/g, "");
+      out = out.replace(/(?:और|एवं)?\s*[^-—.]*?को\s+(?:सूचित|अलर्ट)\s+(?:कर\s+दिया|किया)\s+(?:है|गया\s+है)\s*[-—]?\s*(?:उनकी\s+)?पुष्टि\s+का\s+(?:इंतज़ार|इंतजार|प्रतीक्षा)\s+(?:है|कर\s+रही\s+हूँ)?\.?/g, "और इसे " + hiSlot + " के लिए शेड्यूल कर दिया है — दिन की टीम सुबह समय की पुष्टि करेगी।");
+    }
+    out = out.replace(/और ([^—]+?) को सूचित कर दिया है — उनकी पुष्टि का इंतज़ार है/g, "और इसे " + hiSlot + " के लिए शेड्यूल कर दिया है — दिन की टीम सुबह समय की पुष्टि करेगी");
+    if (!/scheduled for|शेड्यूल/i.test(out) && /\b(?:logged|ticket)\b|टिकट/i.test(out) && out.includes(target.id)) {
+      out = out.replace(/\s*(Is there anything else[^.?]*\?|Anything else\?|क्या आपको कुछ और बताना है\?|क्या कुछ और बताना है\?)\s*$/, "");
+      out = out.trim() + (this.hindi || /[ऀ-ॿ]/.test(out) ? " यह " + hiSlot + " के लिए शेड्यूल है।" : " This is scheduled for " + slot + "; the daytime team will confirm the slot in the morning.");
+    }
+    return out.replace(/\s{2,}/g, " ").trim();
+  }
+
   private truthfulReply(text: string, before: Set<string>, seen?: Set<string>): string {
     const tickets = store.tickets.filter(t =>
       (this.ctx.flat ? t.flat === this.ctx.flat : t.callSid === this.callSid)
@@ -394,6 +426,7 @@ export class AgentSession {
       }
     }
     final = dedupeResponderMentions(cleanDisplayText(final));
+    final = this.scheduledSlotWording(final, u, before);
     if (final !== result.text) {
       // Keep conversation memory and keypad repeat consistent with what the caller received.
       for (let i = this.history.length - 1; i >= 0; i--) {
@@ -521,7 +554,7 @@ export class AgentSession {
       this.pendingConsentIssue = undefined;
       this.pendingPoolClarification = undefined;
       this.ctx.awaitingConsent = false;
-      const location = extractFlat(text) ?? this.ctx.flat;
+      const location = extractIncidentFlat(text) ?? this.ctx.flat;
       if (location && !location.startsWith("?-")) this.ctx.flat = location;
       if (first) {
         store.escalations.unshift({
@@ -542,9 +575,9 @@ export class AgentSession {
       this.pendingConsentIssue = undefined;
       this.ctx.awaitingConsent = false;
       this.ctx.authorisedIssue = false;
-      const gas = currentSafety.find(h => h.flag === "gas") ?? (this.pendingSafety.has("gas") && extractFlat(text) ? this.pendingSafety.get("gas") : undefined);
+      const gas = currentSafety.find(h => h.flag === "gas") ?? (this.pendingSafety.has("gas") && extractIncidentFlat(text) ? this.pendingSafety.get("gas") : undefined);
       if (gas) {
-        const spoken = extractFlat(text);
+        const spoken = extractIncidentFlat(text);
         if (spoken && !spoken.startsWith("?-")) this.ctx.flat = spoken;
         const other = currentSafety.filter(h => h.flag !== "gas");
         this.runSafetyEscalation([{ ...gas, advice: GAS_SWITCH_ADVICE }, ...other], text);
@@ -589,7 +622,7 @@ export class AgentSession {
     }
     const ticketsBeforeTurn = new Set(store.tickets.map((t) => t.id));
 
-    const spokenFlat = extractFlat(text);
+    const spokenFlat = extractIncidentFlat(text);
     if (spokenFlat && !spokenFlat.startsWith("?-") && spokenFlat !== this.ctx.flat) {
       if (this.ctx.flat) this.ticketId = undefined;
       this.ctx.flat = spokenFlat;
@@ -643,7 +676,9 @@ export class AgentSession {
 
     this.ctx.awaitingConsent = false;
     const trade = detectTrade(text);
-    const advisory = Boolean(!hits.length && trade && !statusQuery && !CANCEL.test(text) && (isAdvisoryQuestion(text) || isRoutineConsentIssue(text)));
+    const scheduledSlot = !hits.length ? scheduledRoutineRequest(text) : undefined;
+    const scheduledQuestion = Boolean(scheduledSlot && /\?|\b(?:can|could|would)\s+(?:a|an|the|someone)\b|\bsometime\b/i.test(text) && !/\b(?:please\s+)?(?:log|book)\s+(?:it|this|a\s+ticket)\b/i.test(text));
+    const advisory = Boolean(!hits.length && trade && !statusQuery && !CANCEL.test(text) && (isAdvisoryQuestion(text) || isRoutineConsentIssue(text) || scheduledQuestion));
     const reversal = Boolean(!hits.length && !trade && !this.pendingConsentIssue && this.lastDeclinedIssue
       && CONSENT_REVERSAL.test(text) && !CONSENT_REVERSAL_NO.test(text.replace(/\b(?:no\s+problem|not\s+urgent)\b/gi, " ")));
     // v28: while an emergency is active on this call, a "yes" is not consent to log an earlier routine offer.
@@ -817,6 +852,8 @@ export class AgentSession {
       infoMatch = found ?? { topic: this.lastKnowledgeTopic, score: 3 };
     }
     if (CANCEL.test(text) && this.ticketId) infoMatch = undefined;
+    // v30: a routine problem the caller wants scheduled for later ("can a carpenter come tomorrow morning?") is a request, not a handbook question.
+    if (infoMatch && scheduledRoutineRequest(text)) infoMatch = undefined;
     // Preserve identity acknowledgements and pending-issue verification when the caller only gives their details.
     if (identityProvided && infoMatch) {
       const explicitQuestion = text.includes("?") || /\b(?:what|when|where|which|who|how|why|can|could|are|is|do|does|tell me|kya|kab|kahan)\b|क्या|कब|कहाँ|कहां|कैसे/i.test(text);
@@ -1187,7 +1224,7 @@ export class AgentSession {
     // A later "Tower D flat 402" updates this call's emergency tickets, and a shared-area
     // emergency (basement parking, a lift in Tower A) records that place instead of only the registered flat.
     {
-      const spokenNow = extractFlat(text);
+      const spokenNow = extractIncidentFlat(text);
       const callEmergencies = store.tickets.filter((t) => t.callSid === this.callSid && t.priority === "emergency" && !["cancelled", "resolved"].includes(t.status));
       if (spokenNow && !spokenNow.startsWith("?-")) {
         for (const t of callEmergencies) {
@@ -1204,6 +1241,17 @@ export class AgentSession {
         for (const t of store.tickets.filter((t) => t.callSid === this.callSid && !ticketsBeforeTurn.has(t.id) && t.priority === "emergency")) {
           t.location = place;
           addUniqueNote(t, "Incident location: " + place);
+        }
+      }
+      // v30: a neighbour's-flat emergency is logged for that flat, with the caller recorded as the reporter.
+      const neighbourFlat = /\bneighbou?rs?\b|\bnext\s+door\b/i.test(text) ? extractIncidentFlat(text) : undefined;
+      if (neighbourFlat && !neighbourFlat.startsWith("?-")) {
+        const reporter = store.findResidentByPhone(this.ctx.callerPhone);
+        for (const t of store.tickets.filter((t) => t.callSid === this.callSid && !ticketsBeforeTurn.has(t.id) && t.priority === "emergency")) {
+          if (t.flat !== neighbourFlat && !isCommonAreaLabel(t.flat)) t.flat = neighbourFlat;
+          const who = reporter ? reporter.name + " (" + reporter.flat + ")" : (this.ctx.flat && this.ctx.flat !== neighbourFlat ? "caller from " + this.ctx.flat : "the caller");
+          if (reporter) t.residentName = reporter.name;
+          addUniqueNote(t, "Reported by " + who + " for neighbour's flat " + neighbourFlat);
         }
       }
       const stated = extractStatedName(text);
@@ -1632,7 +1680,7 @@ export class AgentSession {
   }
 
   private runSafetyEscalation(hits: SafetyHit[], text: string): string {
-    const flat = this.ctx.flat ?? extractFlat(text);
+    const flat = this.ctx.flat ?? extractIncidentFlat(text);
     if (flat && !flat.startsWith("?-")) this.ctx.flat = flat;
     const lines: string[] = [];
     if (hits.some(h => h.flag === "vulnerable_lockout")) {
@@ -2042,6 +2090,12 @@ export class AgentSession {
   }
 
   private advisoryReply(trade: Trade): string {
+    const slotAsked = scheduledRoutineRequest(this.ctx.lastUtterance ?? "");
+    if (slotAsked) {
+      const flatBit = this.ctx.flat ? (this.hindi ? ` फ्लैट ${hiFlat(this.ctx.flat)} के लिए` : ` for flat ${sayFlat(this.ctx.flat)}`) : "";
+      if (this.hindi) return `ठीक है, यह रूटीन काम है और ${slotAsked === "tomorrow morning" ? "कल सुबह" : slotAsked === "next week" ? "अगले हफ़्ते" : "इस हफ़्ते"} के लिए शेड्यूल किया जा सकता है। क्या मैं${flatBit} एक रूटीन ${trade} टिकट दर्ज कर दूँ? दिन की टीम सुबह आपका समय कन्फ़र्म करेगी।`;
+      return `Sure — this is routine work, and it can be scheduled for ${slotAsked}. Would you like me to log a routine ${trade} ticket${flatBit} for ${slotAsked}? The daytime team will confirm the slot in the morning.`;
+    }
     const flatPart = this.ctx.flat ? (this.hindi ? ` फ्लैट ${hiFlat(this.ctx.flat)} के लिए` : ` for flat ${this.ctx.flat.replace("-", " ")}`) : "";
     const leakText = this.ctx.lastUtterance ?? "";
     if (trade === "plumbing" && (/\b(?:leak\w*|dripp\w*|seep\w*|seepage)\b|लीक|टपक/iu.test(leakText))) {
@@ -2093,7 +2147,7 @@ export class AgentSession {
   rulesTurn(raw: string, fallback = false): string {
     const text = raw.trim();
     if (this.ctx.inactive) return "";
-    const spokenFlat = extractFlat(text);
+    const spokenFlat = extractIncidentFlat(text);
     if (spokenFlat && !spokenFlat.startsWith("?-")) this.ctx.flat = spokenFlat;
 
     const tradeDetected = detectTrade(text);
@@ -2217,6 +2271,49 @@ export function extractFlat(text: string): string | undefined {
   return direct;
 }
 
+/**
+ * v30: the flat an incident is about, which is not always the first flat mentioned.
+ * - "my neighbour's flat A-502" / "flat A-502 next door": the neighbour's flat is the incident location.
+ * - "in B-1204... sorry no, not B-1204, I'm in C-301": a self-corrected flat is dropped for the corrected one.
+ */
+export function extractIncidentFlat(text: string): string | undefined {
+  const base = extractFlat(text);
+  const norm = (b: string, n: string) => b.toUpperCase() + "-" + n;
+  const neighbour = text.match(/\bneighbou?rs?(?:'s|s')?\s+(?:(?:flat|apartment|unit|house|home)\s+)?([A-Da-d])\s*-?\s*(\d{3,4})\b/i)
+    ?? text.match(/\b(?:flat|apartment|unit)\s+([A-Da-d])\s*-?\s*(\d{3,4})\b[^.!?]{0,30}\b(?:neighbou?r|next\s+door|opposite|adjacent)\b/i)
+    ?? text.match(/\bneighbou?rs?(?:'s|s')?\s+(?:flat|apartment|unit)\b[^.!?]{0,20}?\b([A-Da-d])\s*-?\s*(\d{3,4})\b/i);
+  if (neighbour) return norm(neighbour[1], neighbour[2]);
+  const negated = [...text.matchAll(/\b(?:not|no,\s*not|nahi[n]?)\s+(?:in\s+)?(?:flat\s+)?([A-Da-d])\s*-?\s*(\d{3,4})\b/gi)].map((m) => norm(m[1], m[2]));
+  if (negated.length) {
+    const all = [...text.matchAll(/\b([A-Da-d])\s*-?\s*(\d{3,4})\b/g)].map((m) => norm(m[1], m[2]));
+    const kept = all.filter((f) => !negated.includes(f));
+    if (kept.length) return kept[kept.length - 1];
+  }
+  return base;
+}
+
+/** v30: a routine request that asks for a later slot (tomorrow morning, this week, next week, kal subah). */
+export function scheduledSlotLabel(text: string): string | undefined {
+  const t = String(text ?? "");
+  if (/\bkal\s+(?:subah|subha|morning)\b|कल\s*सुबह/i.test(t)) return "tomorrow morning";
+  if (/\btomorrow\s+morning\b|\bmorning\s+(?:slot|appointment)\b|\bin\s+the\s+morning\b|\bfirst\s+thing\s+(?:in\s+the\s+)?morning\b/i.test(t)) return "tomorrow morning";
+  if (/\bnext\s+week\b|\bagle\s+hafte\b/i.test(t)) return "next week";
+  if (/\b(?:sometime\s+|some\s+time\s+)?this\s+week\b|\bis\s+hafte\b/i.test(t)) return "sometime this week";
+  if (/\btomorrow\b|\bkal\b/i.test(t)) return "tomorrow";
+  return undefined;
+}
+
+/** v30: a routine maintenance problem the caller wants handled at a later slot, not a pure availability/timing question. */
+export function scheduledRoutineRequest(text: string): string | undefined {
+  const slot = scheduledSlotLabel(text);
+  if (!slot || detectSafety(text).length) return undefined;
+  if (!detectTrade(text)) return undefined;
+  const problem = /\b(?:loose|broken|broke|hinge|leak\w*|dripp\w*|tapak\w*|not\s+working|not\s+coming|nahi[n]?\s+(?:aa|chal)\s+rah\w*|stuck|jammed|blocked|crack\w*|damaged|repair|fix|kharab|toot\w*|faulty|issue|problem)\b|ढीला|खराब|टपक|लीक/i.test(text);
+  if (!problem) return undefined;
+  if (/\b(?:available|availability|timings?|what\s+time|when\s+(?:does|will|can|is)|just\s+want\s+to\s+know)\b/i.test(text) && !/\b(?:send|bhej\w*|log|book|fix|repair|come)\b/i.test(text)) return undefined;
+  return slot;
+}
+
 export function spellTicket(id: string): string {
   return id;
 }
@@ -2245,19 +2342,19 @@ export function dedupeResponderMentions(text: string): string {
     // Drop a later standalone "and security" / "security desk" alert if Security desk is already named.
     const parts = out.split(/(security)/i);
     // parts alternate text/match
-    let kept = 0;
+    // v30: keep the "Security desk" mention (never leave a truncated "alerted desk") and drop other repeats.
+    const isDesk = (i: number) => /^\s+desk\b/i.test(parts[i + 1] ?? "");
+    const occurrences = parts.map((_, i) => i).filter((i) => i % 2 === 1);
+    const keepIdx = occurrences.find(isDesk) ?? occurrences[0];
     let rebuilt = "";
     for (let i = 0; i < parts.length; i++) {
       if (i % 2 === 1) {
-        kept++;
-        if (kept === 1) rebuilt += parts[i];
-        else {
-          // remove the duplicate word; tidy leftover "and "
-          rebuilt = rebuilt.replace(/\s+and\s*$/i, "");
-        }
+        if (i === keepIdx) rebuilt += parts[i];
+        else if (/\balerting\s*$/i.test(rebuilt) && /^\s+and\b/i.test(parts[i + 1] ?? "")) rebuilt += parts[i]; // "alerting security and the night supervisor" stays grammatical
+        else rebuilt = rebuilt.replace(/\s+and\s*$/i, "");
       } else rebuilt += parts[i];
     }
-    out = rebuilt;
+    out = rebuilt.replace(/[ \t]{2,}/g, " ");
   }
   // Hindi: keep one सुरक्षा mention when the assigned responder is सुरक्षा टीम.
   if ((out.match(/सुरक्षा/g) ?? []).length > 1) {
@@ -2330,6 +2427,12 @@ const BARE_NAME_BLOCK = new Set(["hello", "hi", "hey", "thanks", "thank", "you",
 /** Extract a stated full name: "my name is Anil Kumar", "this is Anil Kumar", "I am Anil Kumar", "मेरा नाम अनिल कुमार है". */
 export function extractStatedName(text: string): string | undefined {
   const clean = text.replace(/[।]/g, " ");
+  // v30: "I'm in C-301, my name is Vikram" — an explicit "my name is" wins over an earlier "I'm in ...".
+  const explicit = clean.match(/\b(?:my\s+name\s+is|mera\s+na+m)\s+(.+)/i);
+  if (explicit?.[1]) {
+    const n = collectName(explicit[1], true);
+    if (n) return n;
+  }
   const patterns: RegExp[] = [
     // Hinglish: "Mera naam Arjun Mehta hai", "Mera naam Arjun Mehta"
     /\b(?:mera|meri)\s+na+m\s+(.+)/i,
