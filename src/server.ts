@@ -181,6 +181,30 @@ function defaultSessionBlocked(req: http.IncomingMessage, url: URL, p: string): 
   return true;
 }
 
+/** v31: HTTPS when the socket is TLS, or a trusted proxy (TRUST_PROXY) forwarded X-Forwarded-Proto: https. */
+export function isHttpsRequest(req: http.IncomingMessage, env: NodeJS.ProcessEnv = process.env): boolean {
+  if ((req.socket as { encrypted?: boolean }).encrypted) return true;
+  return trustProxy(env) && forwardedProto(req.headers["x-forwarded-proto"]) === "https" && Boolean(req.headers["x-forwarded-proto"]);
+}
+
+/** v31: CSP connect-src limited to same origin plus ws/wss for this request's own host and PUBLIC_BASE_URL host. */
+export function connectSrc(req: http.IncomingMessage): string {
+  const hosts = new Set<string>();
+  const host = String(req.headers.host ?? "").trim().toLowerCase();
+  // Only trust the Host header for local/dev hosts, or when it matches the configured public host;
+  // a forged Host must not widen connect-src.
+  let publicHost = "";
+  if (process.env.PUBLIC_BASE_URL) { try { publicHost = new URL(process.env.PUBLIC_BASE_URL).host.toLowerCase(); } catch { /* ignore */ } }
+  const localHost = /^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d{1,5})?$/.test(host);
+  if (/^[a-z0-9.-]+(?::\d{1,5})?$/i.test(host) && (localHost || (publicHost && host === publicHost) || !publicHost)) hosts.add(host);
+  if (process.env.PUBLIC_BASE_URL) {
+    try { const u = new URL(process.env.PUBLIC_BASE_URL); if (u.host) hosts.add(u.host.toLowerCase()); } catch { /* ignore bad PUBLIC_BASE_URL */ }
+  }
+  const parts = ["'self'"];
+  for (const h of hosts) parts.push("ws://" + h, "wss://" + h);
+  return parts.join(" ");
+}
+
 export function createServer(opts: ServerOptions = {}) {
   loadKnowledge();
   const providers = opts.providers ?? selectProviders();
@@ -189,7 +213,9 @@ export function createServer(opts: ServerOptions = {}) {
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("X-Frame-Options", "DENY");
     res.setHeader("Referrer-Policy", "no-referrer");
-    res.setHeader("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; media-src 'self' blob:; connect-src 'self' ws: wss:; frame-ancestors 'none'; base-uri 'self'; object-src 'none'");
+    res.setHeader("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; media-src 'self' blob:; connect-src " + connectSrc(req) + "; frame-ancestors 'none'; base-uri 'self'; object-src 'none'");
+    // v31: HSTS only on HTTPS requests (direct TLS, or X-Forwarded-Proto from a trusted proxy).
+    if (isHttpsRequest(req)) res.setHeader("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
     const url = new URL(req.url ?? "/", "http://localhost");
     const p = url.pathname;
     if (defaultSessionBlocked(req, url, p)) {

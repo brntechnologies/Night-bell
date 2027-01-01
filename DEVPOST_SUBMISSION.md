@@ -1,4 +1,4 @@
-# Devpost submission draft: NightBell (v30)
+# Devpost submission draft: NightBell (v31)
 
 **Live demo:** https://nightbell.brn.co.in · **Source:** https://github.com/brntechnologies/Night-bell
 
@@ -48,7 +48,7 @@ The resident callback shown in the scripted demo is a simulated in-app update, n
 
 The live demo is available at https://nightbell.brn.co.in. The public source is at https://github.com/brntechnologies/Night-bell.
 
-- [x] **Code complete:** 353/353 automated tests (`npm test`, v30), `npm run typecheck`, and all 21/21 v19 headless Chrome checks (`node --disable-warning=ExperimentalWarning scripts/v19-browser-verify.mjs`) pass, including the Safety Guardrail · Why panel, headline rotation and 390×844, 540×900, 1440×900 and 1920×1080 layouts.
+- [x] **Code complete:** 364/364 automated tests (`npm test`, v31), `npm run typecheck`, and all 21/21 v19 headless Chrome checks (`node --disable-warning=ExperimentalWarning scripts/v19-browser-verify.mjs`) pass, including the Safety Guardrail · Why panel, headline rotation and 390×844, 540×900, 1440×900 and 1920×1080 layouts.
 - [x] **MIT license** is in place (`LICENSE`).
 - [x] **No secrets in the repo:** `.env` is git-ignored; only `.env.example` (empty values) ships.
 - [x] **Public GitHub repo:** https://github.com/brntechnologies/Night-bell
@@ -109,7 +109,7 @@ A resident dials the community's NightBell number and just explains the problem.
 - A complete phone agent loop: recognise, triage, ticket, dispatch, confirm, escalate, hand off.
 - Safety escalation that is deterministic and fast.
 - Negation-aware safety across gas, fire/smoke, electrical, lift, medical and flooding, with the reasoning shown live in the Safety Guardrail · Why panel.
-- 353/353 passing automated tests plus 21/21 v19, 7/7 v20, 9/9 v21, 6/6 v22, 8/8 v25 and 7/7 v26 headless Chrome checks at 390, 540, 1440 and 1920 px.
+- 364/364 passing automated tests plus 21/21 v19, 7/7 v20, 9/9 v21, 6/6 v22, 8/8 v25 and 7/7 v26 headless Chrome checks at 390, 540, 1440 and 1920 px.
 - 121/121 benchmark calls passed, with **offline deterministic guardrail latency** of p50 2.4 ms and p95 5.7 ms (roughly 1–5 ms). This is local offline processing time and is distinct from live LLM/voice roundtrip latency, which the benchmark does not measure.
 - A dashboard that makes the agent's actions visible while the call is happening.
 - A local simulator that exercises the production code path, plus a full automated test suite.
@@ -130,7 +130,7 @@ Voice UX is mostly about timing and trust: short replies, one question at a time
 
 | Criterion | How NightBell addresses it |
 | --- | --- |
-| Technological Implementation | ConversationRelay WebSocket with streamed tokens, immediate barge-in handling, DTMF, live handoff via end + action callback, signature validation, LLM tool calling with two fallbacks, 353 passing automated tests, 121/121 benchmark calls passed |
+| Technological Implementation | ConversationRelay WebSocket with streamed tokens, immediate barge-in handling, DTMF, live handoff via end + action callback, signature validation, LLM tool calling with two fallbacks, 364 passing automated tests, 121/121 benchmark calls passed |
 | Design | Personalised greeting, short spoken replies, spelled-out ticket numbers, keypad shortcuts, graceful fallback when an LLM fails, polite close |
 | Potential Impact | After-hours maintenance for apartment communities and facility teams; emergencies escalated in seconds |
 | Innovation/Idea | Dispatcher that acts (dispatch + ETA) rather than answers FAQs, deterministic safety guardrail, live ops dashboard, English/Hindi |

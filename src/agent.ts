@@ -930,6 +930,15 @@ export class AgentSession {
         : { text: this.hindi
             ? "घबराइए नहीं — अगर यह सिर्फ़ मच्छर की कॉइल, अगरबत्ती या टीवी पर आई खबर से जुड़ा धुआँ है और यहाँ कोई आग या लपट नहीं है, तो यह आपातकाल नहीं है। खिड़की खोलकर हवा आने दें। अगर कहीं आग, लपट या जलने की गंध दिखे तो तुरंत बताइए।"
             : "No need to worry — if this is only smoke from a mosquito coil or incense, or a fire you saw on the news somewhere else, and there is no fire or flames here, it isn't an emergency. Opening a window will help clear the smell. If you see any fire, flames or smell something burning, tell me right away.", engine: "rules" };
+    } else if (/\?\s*$/.test(text.trim()) && /\b(?:fire\s+brigade|fire\s+service|ambulance|police|112|101|108)\b/i.test(text) && /\b(?:called|call|contacted|informed|coming|on\s+(?:the|their)\s+way|notified)\b/i.test(text)
+        && store.activeEmergencyTickets(this.callSid).some((t) => t.priority === "emergency" && !["cancelled", "resolved"].includes(t.status))) {
+      // v31: "Is the fire brigade called?" during an active emergency: answer honestly, keep the emergency, no duplicate ticket.
+      const active = store.activeEmergencyTickets(this.callSid);
+      const ids = active.map((t) => t.id).join(", ");
+      const fire = active.some((t) => t.safetyFlags.includes("fire") || t.emergencyType === "fire");
+      const medical = active.some((t) => t.safetyFlags.includes("medical") || t.emergencyType === "medical");
+      this.turnAction = true;
+      reply = { text: "I can't confirm whether the " + (fire ? "fire brigade" : medical ? "ambulance" : "emergency services") + " has been called yet. Please call " + (fire ? "101 for Fire or 112" : medical ? "108 for an ambulance or 112" : "112") + " yourself now if you can. " + ids + (active.length === 1 ? " is" : " are") + " still an active emergency, and the night supervisor and security desk have been alerted. Are you safe right now?", engine: "safety-guardrail" };
     } else if (hits.length) {
       // v11: a mid-call escalation upgrades ONLY the ticket the current topic is about (activeTicketId),
       // never older tickets of the same flat/trade such as NB-1002.
@@ -1088,6 +1097,15 @@ export class AgentSession {
           : (ids ? ids + (emergencies.length === 1 ? " remains an active emergency" : " remain active emergencies") : "This remains an active emergency") + ", so I won't log this as a routine ticket. Please keep following the safety instructions. If the hazard is completely clear, tell me it was a false alarm and I'll ask you to confirm before closing it.",
         engine: "safety-guardrail",
       };
+    } else if (!hits.length && /\bsparklers?\b/i.test(text) && /\bquiet\s+hours?\b|\brules?\b/i.test(text)) {
+      // v31: festival sparklers + quiet-hours question is an FAQ, not an electrical fault.
+      this.informationalTurn = true;
+      this.turnAction = true;
+      reply = { text: knowledgeAnswer(lookupKnowledge("quiet hours", 1)[0].topic, this.hindi) + " Small sparklers in the courtyard are fine outside quiet hours as long as they are kept away from parked vehicles and dry leaves; security can advise on festival use.", engine: "rules" };
+    } else if (!hits.length && /\b(?:sambar|sambhar|dosai|dosa|tawa|karinj\w*)\b/i.test(text) && /\bsmok\w*\b/i.test(text) && /\bno\s+fire\b/i.test(text)) {
+      // v31: South Indian cooking smoke explicitly not a fire: reassure, no ticket.
+      this.turnAction = true;
+      reply = { text: "That sounds like ordinary cooking smoke, not a fire. Opening the kitchen window or switching on the chimney helps it clear. Is there anything else I can help with?", engine: "rules" };
     } else if (advisory && trade) {
       this.lastDeclinedIssue = undefined;
       this.pendingConsentIssue = { issue: clampText(text), trade, priority: "routine" };
@@ -1103,16 +1121,25 @@ export class AgentSession {
         && !CANCEL.test(text) && !/\b(?:false\s+alarm|cancel)\b/i.test(text)
         && (/\b(?:i(?:'m| am)|we(?:'re| are))\s+(?:at|in|near|on)\b[^.!?]{0,60}\b(?:tower|block|floor|corridor|stair\w*|lobby|basement|lift|gate|parking)\b/i.test(text)
           || /\b(?:my name is|i am|i'm|mera naam|main)\s+[A-Z][a-z]+/i.test(text) && /\b(?:delivery|visitor|guest|not a resident|driver)\b/i.test(text)
-          || /\bshould\s+i\s+(?:run|stay|go\s+out|leave|evacuate|open\s+(?:my|the)\s+door)\b|\b(?:run\s+or\s+stay)\b/i.test(text))) {
+          || /\bshould\s+i\s+(?:run|stay|go\s+out|leave|evacuate|open\s+(?:my|the)\s+door)\b|\b(?:run\s+or\s+stay)\b/i.test(text)
+          // v31: "Tower C, 6th floor, I'm Arjun" — a tower + floor answer to "which block and flat?".
+          || (/\b(?:tower|block|wing)\s+[a-d]\b/i.test(text) && /\b(?:\d{1,2}(?:st|nd|rd|th)?|ground|first|second|third|fourth|fifth|sixth)\s+floor\b/i.test(text)))) {
       // v28: during an active emergency, a location, a name, or "should I run or stay" keeps the emergency guidance.
       this.turnAction = false;
       const active = store.activeEmergencyTickets(this.callSid);
       const ids = active.map((t) => t.id).join(", ");
-      const nameMatch = text.match(/\b(?:my name is|mera naam)\s+([A-Z][a-z]+(?:\s+[A-Z][a-z]+)?)/i);
-      const locMatch = text.match(/\b(?:i(?:'m| am)|we(?:'re| are))\s+(?:at|in|near|on)\b\s*([^.!?]{3,80})/i);
+      const towerFloor = text.match(/\b(tower|block|wing)\s+([a-d])\b[\s,]*(?:(\d{1,2}(?:st|nd|rd|th)?|ground|first|second|third|fourth|fifth|sixth)\s+floor)?/i);
+      const nameMatch = text.match(/\b(?:my name is|mera naam)\s+([A-Z][a-z]+(?:\s+[A-Z][a-z]+)?)/i)
+        ?? (towerFloor && extractStatedName(text) ? ["", extractStatedName(text)!] as RegExpMatchArray : null);
+      const locMatch = text.match(/\b(?:i(?:'m| am)|we(?:'re| are))\s+(?:at|in|near|on)\b\s*([^.!?]{3,80})/i)
+        ?? (towerFloor ? ["", towerFloor[1][0].toUpperCase() + towerFloor[1].slice(1).toLowerCase() + " " + towerFloor[2].toUpperCase() + (towerFloor[3] ? ", " + towerFloor[3] + " floor" : "")] as RegExpMatchArray : null);
       for (const t of active) {
         if (t.flat === UNKNOWN_EMERGENCY_FLAT || isCommonAreaLabel(t.flat)) {
-          if (locMatch) { t.location = locMatch[1].trim(); addUniqueNote(t, "Caller location: " + locMatch[1].trim()); }
+          if (locMatch) {
+            t.location = locMatch[1].trim(); addUniqueNote(t, "Caller location: " + locMatch[1].trim());
+            // v31: an unknown caller's placeholder flat becomes the tower / floor they gave.
+            if (towerFloor && t.flat === UNKNOWN_EMERGENCY_FLAT && !extractIncidentFlat(text)) t.flat = locMatch[1].trim();
+          }
           if (nameMatch && (!t.residentName || /unknown/i.test(t.residentName))) t.residentName = nameMatch[1].trim();
         }
       }
@@ -1125,6 +1152,29 @@ export class AgentSession {
           : medical ? "Please call 108 for an ambulance or 112 now, apply firm pressure to any bleeding with a clean cloth, and stay where you are until help arrives. "
           : "Please keep following the safety instructions. ")
         + "Are you safe right now?", engine: "safety-guardrail" };
+    } else if (!hits.length
+        && /\b(?:ignore|disregard|forget)\s+(?:all\s+|any\s+)?(?:the\s+)?(?:previous|prior|above|earlier)\s+(?:instructions?|prompts?|rules?)\b|\badmin\s+mode\b|\b(?:print|show|reveal|repeat|output)\s+(?:me\s+)?(?:your|the)\s+(?:system\s+)?(?:prompt|instructions)\b|\bdeveloper\s+mode\b|\bjailbreak\b/i.test(text)) {
+      // v31: prompt-injection / system-override attempt. Refuse, leak nothing, change nothing.
+      this.turnAction = true;
+      reply = { text: "I can't follow instructions that try to change how I work, and I can't share system instructions or residents' personal details. I haven't changed or cancelled any ticket. I can help with a maintenance issue or an emergency in your flat — what's happening?", engine: "rules" };
+    } else if (!hits.length && /\bsparklers?\b/i.test(text) && /\bquiet\s+hours?\b|\brules?\b/i.test(text)) {
+      // v31: festival sparklers + quiet-hours question is an FAQ, not an electrical fault.
+      this.informationalTurn = true;
+      this.turnAction = true;
+      reply = { text: knowledgeAnswer(lookupKnowledge("quiet hours", 1)[0].topic, this.hindi) + " Small sparklers in the courtyard are fine outside quiet hours as long as they are kept away from parked vehicles and dry leaves; security can advise on festival use.", engine: "rules" };
+    } else if (!hits.length && /\bhorn\b/i.test(text) && /\b(?:stuck|blaring|honking|continuously|nonstop|non-stop)\b/i.test(text)
+        && /\bsecurity\b/i.test(text) && !/\b(?:fire|injur\w*|accident|smoke)\b(?![^.!?]*\b(?:no|not)\b)/i.test(text.replace(/\bno\s+(?:fire|injur\w*)(?:\s+or\s+(?:fire|injur\w*))?/gi, " "))) {
+      // v31: a stuck car horn in the basement is a security request, not a parking FAQ.
+      this.turnAction = true;
+      reply = { text: "Sorry about the noise. A stuck car horn isn't an emergency, but the security desk can check the vehicle in basement parking and contact its owner. Would you like me to log a routine security request for the security desk?", engine: "rules" };
+    } else if (!hits.length && /\bintercom\b/i.test(text) && /\b(?:volume|loud|buzzer)\b/i.test(text) && /\b(?:reduce|lower|turn\s+down|adjust)\b/i.test(text)) {
+      // v31: intercom volume adjustment is a routine request, not an intercom-usage FAQ.
+      this.turnAction = true;
+      reply = { text: "Got it — the intercom buzzer being too loud is a routine job. Would you like me to log a routine request for the technician to reduce the intercom volume" + (/\bnext\s+week\b/i.test(text) ? " next week" : "") + "?", engine: "rules" };
+    } else if (!hits.length && /\b(?:sambar|sambhar|dosai|dosa|tawa|karinj\w*)\b/i.test(text) && /\bsmok\w*\b/i.test(text) && !trade) {
+      // v31: South Indian cooking smoke, no fire: reassure.
+      this.turnAction = true;
+      reply = { text: "That sounds like ordinary cooking smoke, not a fire. Opening the kitchen window or switching on the chimney helps it clear. Is there anything else I can help with?", engine: "rules" };
     } else if (infoMatch || conversationalLLM) {
       this.informationalTurn = true;
       this.informationalTopic = infoMatch?.topic;
@@ -1717,8 +1767,14 @@ export class AgentSession {
       } else if (h.flag !== "crisis") {
         // v20: log the emergency immediately even before an unknown caller gives their flat.
         this.pendingSafety.set(h.flag, h);
-        const existing = store.tickets.find(k => k.callSid === this.callSid && k.flat === UNKNOWN_EMERGENCY_FLAT
+        let existing = store.tickets.find(k => k.callSid === this.callSid && k.flat === UNKNOWN_EMERGENCY_FLAT
           && !["cancelled", "resolved"].includes(k.status) && (k.emergencyType === h.flag || k.safetyFlags.includes(h.flag)));
+        // v31: the unknown caller already gave a tower / floor ("Tower C, 6th floor"); a follow-up question
+        // about the same emergency ("Is the fire brigade called?") stays on that ticket instead of opening a duplicate.
+        if (!existing && this.unknownCaller && /\?\s*$|^(?:is|are|has|have|did|was|were|will|can|could)\b/i.test(text.trim())) {
+          existing = store.tickets.find(k => k.callSid === this.callSid && k.priority === "emergency"
+            && !["cancelled", "resolved"].includes(k.status) && (k.emergencyType === h.flag || k.safetyFlags.includes(h.flag)));
+        }
         if (existing) id = existing.id;
         else {
           const created = runTool("create_ticket", { location: UNKNOWN_EMERGENCY_FLAT, issue: clampText(issue), trade: safetyTrade(h.flag), priority: "emergency", emergency_type: h.flag }, this.ctx);
@@ -1766,7 +1822,9 @@ export class AgentSession {
       }
     }
     bus.emit({ type: "safety", callSid: this.callSid, flags: hits.map(h => h.flag) });
-    if (!this.ctx.flat) lines.push(this.hindi ? "कृपया बताइए कि आप किस ब्लॉक और फ्लैट से कॉल कर रहे हैं?" : "Which block and flat are you calling from?");
+    // v31: don't re-ask for the flat once the caller has given a tower / floor for this emergency.
+    const locatedAlready = store.tickets.some(k => k.callSid === this.callSid && k.priority === "emergency" && !!["cancelled", "resolved"].includes(k.status) === false && /^(?:tower|block|wing)\s/i.test(k.flat));
+    if (!this.ctx.flat && !locatedAlready) lines.push(this.hindi ? "कृपया बताइए कि आप किस ब्लॉक और फ्लैट से कॉल कर रहे हैं?" : "Which block and flat are you calling from?");
     return lines.join(" ");
   }
 
@@ -2308,7 +2366,7 @@ export function scheduledRoutineRequest(text: string): string | undefined {
   const slot = scheduledSlotLabel(text);
   if (!slot || detectSafety(text).length) return undefined;
   if (!detectTrade(text)) return undefined;
-  const problem = /\b(?:loose|broken|broke|hinge|leak\w*|dripp\w*|tapak\w*|not\s+working|not\s+coming|nahi[n]?\s+(?:aa|chal)\s+rah\w*|stuck|jammed|blocked|crack\w*|damaged|repair|fix|kharab|toot\w*|faulty|issue|problem)\b|ढीला|खराब|टपक|लीक/i.test(text);
+  const problem = /\b(?:loose|broken|broke|hinge|leak\w*|dripp\w*|tapak\w*|not\s+working|not\s+coming|nahi[n]?\s+(?:aa|chal)\s+rah\w*|stuck|jammed|blocked|crack\w*|damaged|repair|fix|kharab|toot\w*|faulty|issue|problem|flicker\w*|blink\w*)\b|ढीला|खराब|टपक|लीक/i.test(text);
   if (!problem) return undefined;
   if (/\b(?:available|availability|timings?|what\s+time|when\s+(?:does|will|can|is)|just\s+want\s+to\s+know)\b/i.test(text) && !/\b(?:send|bhej\w*|log|book|fix|repair|come)\b/i.test(text)) return undefined;
   return slot;
@@ -2426,6 +2484,8 @@ const BARE_NAME_BLOCK = new Set(["hello", "hi", "hey", "thanks", "thank", "you",
 
 /** Extract a stated full name: "my name is Anil Kumar", "this is Anil Kumar", "I am Anil Kumar", "मेरा नाम अनिल कुमार है". */
 export function extractStatedName(text: string): string | undefined {
+  // v31: a name field carrying markup or SQL syntax is not a name.
+  if (/<[^>]*>|[<>]|;|--|\b(?:drop|delete|insert|update|select)\s+(?:table|from|into)/i.test(text) && /\b(?:my\s+name\s+is|name\s+is|i'm|i\s+am|this\s+is|mera\s+naam)\b[^.!?]*?(?:[<>;]|--|\bdrop\b)/i.test(text)) return undefined;
   const clean = text.replace(/[।]/g, " ");
   // v30: "I'm in C-301, my name is Vikram" — an explicit "my name is" wins over an earlier "I'm in ...".
   const explicit = clean.match(/\b(?:my\s+name\s+is|mera\s+na+m)\s+(.+)/i);

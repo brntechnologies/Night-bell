@@ -127,7 +127,8 @@ function residentCallback(t: Ticket, message: string, queued: boolean) {
   t.callbackStatus = queued ? "queued" : "sent";
   t.callbackMessage = message;
   rememberResidentUpdate(t, message);
-  log(t, queued ? "resident_callback_queued" : "resident_callback_sent", "NightBell", message);
+  // v31: be explicit that, without Twilio outbound, the resident update is a simulated in-app update, not a phone call or SMS.
+  log(t, queued ? "resident_callback_queued" : "resident_callback_sent", "NightBell", twilioOutboundConfigured() ? message : message + " (simulated in-app update; Twilio outbound not configured)");
   emitLoop("resident_callback", t, { event: queued ? "queued" : "sent", message, callbackStatus: t.callbackStatus });
   if (queued) {
     // Demo / simulated callback: the queued reassurance is delivered right away on the dashboard.
@@ -271,7 +272,8 @@ export function techAckTwiml(t: Ticket | undefined, ticketId: string, session?: 
 
 export function techAckResultTwiml(result: AckResult, digits: string): string {
   let say = "Sorry, we could not record your response.";
-  if (result.ok && result.outcome === "accepted") say = "Thank you. You have accepted ticket " + (result.ticket?.id ?? "") + ". The resident has been notified that you are on the way.";
+  if (result.ok && result.outcome === "accepted" && result.message === "Already accepted") say = "Already confirmed. You have already accepted ticket " + (result.ticket?.id ?? "") + ". No further action is needed.";
+  else if (result.ok && result.outcome === "accepted") say = "Thank you. You have accepted ticket " + (result.ticket?.id ?? "") + ". The resident has been notified that you are on the way.";
   else if (result.ok && (result.outcome === "redispatched_backup" || result.outcome === "escalated_supervisor")) say = digits === "2" ? "Noted, you declined. NightBell is re-routing this ticket. Thank you." : "No response received. NightBell is re-routing this ticket.";
   else if (result.error === "not_awaiting_ack") say = "This ticket is no longer waiting for a response. Thank you.";
   else if (result.error === "ticket_not_found") say = "Sorry, this NightBell ticket could not be found.";

@@ -162,7 +162,8 @@ export function isLockoutIssue(text: string): boolean {
 
 
 export function clampText(s: string, max = MAX_DESCRIPTION): string {
-  const clean = s.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim();
+  // v31: strip HTML / script markup so caller-supplied text is stored as plain text.
+  const clean = s.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/<[^>]*>/g, " ").replace(/[<>]/g, " ").replace(/\s+/g, " ").trim();
   const chars = Array.from(clean);
   return chars.length > max ? chars.slice(0, max - 1).join("").trimEnd() + "…" : clean;
 }

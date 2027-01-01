@@ -780,6 +780,34 @@ export function detectSafety(originalText: string): SafetyHit[] {
     && /\b(?:paani|pani|water)\s+(?:bharna|bhar\w*)\b|\bfill\w*\b/i.test(text)
     && !/\b(?:flood\w*|burst|overflow\w*|leak\w*|bhar\s+(?:gaya|gayi|raha|rahi))\b|बाढ़|फट/i.test(text)) drop("flooding");
 
+  // v31: Qwen 4 Round 5 — Bengaluru Tanglish / Kanglish emergencies.
+  // "lift nikkudhu ... inside two people are stuck": the comma splits "lift" from "stuck".
+  if (/\b(?:lift|elevator)\b/i.test(text) && /\b(?:stuck|trapped)\b/i.test(text)
+    && /\b(?:people|persons?|log|inside|andar|olage|ulla)\b/i.test(text)
+    && !/\b(?:working\s+fine|not\s+stuck|nobody|no\s+one|button)\b/i.test(text)
+    && !/\b(?:lift|elevator)\b[^.!?]*\b(?:working\s+fine|is\s+fine)\b/i.test(text)) add("lift_entrapment", true);
+  if (/\b(?:lift|elevator)\b[^.!?,]{0,30}\b(?:nikkudhu|nikkuthu|ninruduchu|ninrutuchu|nikkuduchu|ninrukku)\b/i.test(text)
+    && !/\b(?:working\s+fine|button)\b/i.test(text)) add("lift_entrapment", true);
+  // Tamil "current shock adichuduchu" from a geyser / appliance.
+  if (/\bcurrent\s+shock\b|\bshock\s+adi(?:ch|th)\w*|\bcurrent\s+adi(?:ch|th)\w*/i.test(text)
+    && !/\b(?:bill|dekh)\b/i.test(text)) add("electrical_hazard", true);
+  // Shattered balcony glass with sharp pieces near a baby / child.
+  if (/\bshatter\w*\b/i.test(text) && /\bglass\b/i.test(text)
+    && /\b(?:sharp|pieces|baby|babies|child|children|kids?|toddler)\b/i.test(text)
+    && !/\b(?:no|not)\s+(?:sharp|broken)\b/i.test(text)) add("structural", true);
+  // Someone climbing a balcony grill / railing to get in.
+  if (/\bclimb\w*\b/i.test(text) && /\b(?:balcony|grill|railing|window|wall)\b/i.test(text)
+    && /\b(?:someone|somebody|man|person|intruder|thief|trying|right\s+now)\b/i.test(text)
+    && !/\b(?:kid|kids|child|children|my\s+son|my\s+daughter|monkey)\b/i.test(text)) add("intrusion", true);
+
+  // v31: Bengaluru cooking-smoke and sparkler false-positive guards.
+  const southCooking = /\b(?:sambar|sambhar|dosai|dose|dosa|tawa|tava|karinj\w*|idli|poriyal|curry)\b/i.test(text);
+  const realFireNow = /\b(?:flam\w*|on\s+fire|caught\s+fire|spreading|thick\s+smoke|can'?t\s+breathe|fire\s+alarm|aag\s+lag)\b|आग/i.test(text);
+  if (southCooking && /\bsmok\w*\b/i.test(text) && !realFireNow) drop("fire");
+  if (/\bsparklers?\b/i.test(text)
+    && !/\b(?:switch\w*|socket|wir\w*|sparks?\s+(?:from|coming)|short\s*circuit|shock)\b/i.test(text.replace(/\bsparklers?\b/gi, " "))) drop("electrical_hazard");
+  if (/\bsparklers?\b/i.test(text) && !realFireNow) drop("fire");
+
   // v30: pure Devanagari — someone trying to break the door down (intruder).
   const devaNoNukta = text.replace(/\u093C/g, "");
   if (/(?:दरवाजा|दरवाजे)[^।!?]{0,60}(?:तोड|तोडने)/.test(devaNoNukta)
