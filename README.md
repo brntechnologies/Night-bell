@@ -223,7 +223,7 @@ test/           node:test suites
 
 ## Tests
 
-npm test runs 326 tests (326/326 passing in v27: the 314 earlier tests plus 12 in `test/v27-qwen4-audit.test.ts`) covering the voice webhook and TwiML, the completion/handoff callback, signature validation, the ConversationRelay protocol (setup, prompt, partial prompts, interrupt, DTMF, error/info, malformed frames), tool calls, LLM tool-calling with a scripted fake model, provider fallback, safety escalation, spoken flat numbers, edge cases, and the simulator voice (POST /api/tts provider order, Sarvam request shape, fallbacks, caching, validation, and the ConversationRelay Indian voices).
+npm test runs 345 tests (345/345 passing in v29: the 338 earlier tests plus 7 in `test/v29-qwen4-round3.test.ts`) covering the voice webhook and TwiML, the completion/handoff callback, signature validation, the ConversationRelay protocol (setup, prompt, partial prompts, interrupt, DTMF, error/info, malformed frames), tool calls, LLM tool-calling with a scripted fake model, provider fallback, safety escalation, spoken flat numbers, edge cases, and the simulator voice (POST /api/tts provider order, Sarvam request shape, fallbacks, caching, validation, and the ConversationRelay Indian voices).
 
 Run the v19 headless Chrome layout and interaction checks with `node --disable-warning=ExperimentalWarning scripts/v19-browser-verify.mjs`. All 21/21 checks passed at 390×844, 540×900, 1440×900 and 1920×1080, including authorised live Twilio viewing through `?session=default` (unauthenticated requests to that session return 401).
 

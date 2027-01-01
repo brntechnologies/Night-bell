@@ -543,6 +543,72 @@ export function pastResolvedInquiryV28(text: string): boolean {
   return past.test(text) && fixed.test(text) && fine.test(text) && !again.test(text) && detectSafety(text).length === 0;
 }
 
+
+/** v29: Qwen 4 Round 3 — stray dog attacking / biting a person. */
+const DOG_ATTACK_RE = /\b(?:dogs?|strays?)\b[^.!?]{0,60}\b(?:bit|bite|bites|biting|bitten|attack(?:s|ed|ing)?|mauled|mauling|lung(?:e|ed|ing)\s+at)\b|\b(?:bit|bite|bites|biting|bitten|attack(?:s|ed|ing)?|mauled)\b[^.!?]{0,30}\b(?:by\s+)?(?:a\s+|the\s+)?(?:stray\s+)?dogs?\b|\bkutt[ae]\b[^.!?]{0,40}\b(?:kaat|kat)\w*|कुत्त[ेा]\s*ने[^.।]{0,30}काट/iu;
+const DOG_ATTACK_NEGATED_RE = /\b(?:not|never|isn'?t|wasn'?t|nahi[n]?)\s+(?:\w+\s+){0,2}(?:bit(?:e|es|ing)|attack\w*)\b|\b(?:not|no)\s+(?:biting|attacking)\b/i;
+const DOG_ATTACK_HARMLESS_RE = /\b(?:puppy|puppies|whimper\w*|toy\s+dog|cartoon)\b/i;
+const DOG_ATTACK_HIT: SafetyHit = {
+  flag: "wildlife",
+  label: "Dog attack",
+  advice: "Please keep everyone away from the dog and don't approach it. If anyone is bitten or bleeding, call 108 or 112 now and wash the wound with soap and water if it is safe. I'm alerting security and the night supervisor now. ",
+  notify: ["Security desk", "Night supervisor", "108 ambulance"],
+};
+
+/** v29: violent pounding / banging on the caller's door, especially with screaming, at night. */
+const DOOR_POUNDING_RE = /\b(?:pound(?:s|ed|ing)?|bang(?:s|ed|ing)?|hammer(?:s|ed|ing)?|thump(?:s|ed|ing)?|beat(?:s|ing)?)\b[^.!?]{0,25}\b(?:on\s+|at\s+)?(?:my|our|the|front)?\s*(?:door|darwa?za)\b|\b(?:door|darwa?za)\b[^.!?]{0,30}\b(?:being\s+)?(?:pounded|banged|hammered)\b|\b(?:darwa?za|darwaja)\b[^.!?]{0,30}\b(?:peet|tod|baja)\w*/i;
+const DOOR_DISTRESS_RE = /\b(?:scream\w*|shout\w*|yelling|cries\s+for\s+help|help|terrif\w*|scared|afraid|alone|2\s*am|midnight|violent\w*|aggressiv\w*|force\w*|unknown|don'?t\s+know\s+who|stranger|security)\b/i;
+const DOOR_POUNDING_BENIGN_RE = /\b(?:knock(?:s|ed|ing)?\s+(?:politely|gently)|delivery|courier|swiggy|zomato|amazon|my\s+(?:husband|wife|son|daughter|mother|father|mom|dad|neighbou?r)\s+(?:is\s+)?(?:knocking|at\s+the\s+door)|construction|repair\s+work|drilling)\b/i;
+const DOOR_POUNDING_HIT: SafetyHit = {
+  flag: "intrusion",
+  label: "Threatening disturbance at the door",
+  advice: "Please don't open the door. Stay inside, keep the door locked, and call 112 if you feel in danger. I'm alerting security and the night supervisor to check immediately. ",
+  notify: ["Security desk", "Night supervisor", "112 emergency services"],
+};
+
+/** v29: swallowed / drank poison, phenyl or cleaning liquid (child poisoning). */
+const POISON_INGEST_RE = /\b(?:swallow\w*|drank|drunk|drink(?:ing)?|ingest\w*|sip(?:ped)?|pee\s+(?:liya|li|gaya|gayi)|pi\s+(?:liya|li|gaya|gayi)|kha\s+(?:liya|li))\b[^.!?]{0,40}\b(?:phenyl|phenol|phenyle|cleaning\s+(?:liquid|fluid)|floor\s+cleaner|toilet\s+cleaner|harpic|acid|poison\w*|pesticide\w*|insecticide\w*|phenyl\w*|detergent|sanitizer|kerosene|zeher|zaher|zehr)\b|\b(?:phenyl|cleaning\s+(?:liquid|fluid)|floor\s+cleaner|toilet\s+cleaner|poison\w*|pesticide\w*|acid|kerosene|zeher|zaher)\b[^.!?]{0,30}\b(?:swallow\w*|drank|pi\s+(?:liya|li)|pee\s+(?:liya|li))\b|फिनाइल[^.।]{0,30}(?:पी|खा)\s*(?:लिया|ली)|ज़हर|जहर/iu;
+const POISON_HIT: SafetyHit = {
+  flag: "medical",
+  label: "Poisoning or swallowed toxic liquid",
+  advice: "Please call 108 for an ambulance or 112 right now. Don't make them vomit, and keep the bottle or label so doctors know what was swallowed. ",
+  notify: ["Night supervisor", "Security desk", "108 ambulance"],
+};
+
+/** v29: geyser / hot-water tank burst with boiling water spraying, or someone scalded. */
+const SCALD_RE = /\bscald\w*\b|\b(?:geyser|hot[\s-]*water\s+(?:tank|heater)|boiler)\b[^.!?]{0,40}\b(?:burst|explod\w*|ruptur\w*|blast\w*)\b|\b(?:burst|explod\w*|ruptur\w*)\b[^.!?]{0,30}\b(?:geyser|hot[\s-]*water\s+(?:tank|heater))\b|\bboiling\s+(?:hot\s+)?water\b[^.!?]{0,30}\b(?:spray\w*|pour\w*|splash\w*|spill\w*)\b|\b(?:garam|khaulta|ubalta)\s+pa+ni\b[^.!?]{0,30}\b(?:gir|jal)\w*/i;
+const SCALD_HIT: SafetyHit = {
+  flag: "medical",
+  label: "Scalding or burst hot-water geyser",
+  advice: "Please move everyone away from the hot water and steam. Cool any burn under cool running water for 20 minutes, and call 108 or 112 if the burn is serious. If it's safe, switch off the geyser and its power supply. ",
+  notify: ["Night supervisor", "On-shift plumber", "108 ambulance"],
+};
+
+/** v29: festive fireworks / crackers outside, described as a celebration, with no fire here. */
+export function festiveFireworksV29(text: string): boolean {
+  const festive = /\b(?:fire\s*works?|crackers?|patakhe|patake|anaar|rockets?)\b|पटाखे|आतिशबाजी/iu;
+  if (!festive.test(text)) return false;
+  const celebration = /\b(?:diwali|deepavali|wedding|shaadi|celebration|festival\w*|new\s+year|celebrat\w*|just\s+the|outside\s+(?:the\s+)?(?:main\s+)?gate|nothing\s+(?:is\s+)?wrong)\b/i;
+  const realFire = /\b(?:caught\s+fire|on\s+fire|fire\s+(?:in|inside|broke)|flam\w*|burning\s+(?:smell|plastic|curtain)|smoke\s+(?:in|inside|from)\s+(?:my|our|the)\s+(?:flat|kitchen|corridor|building)|aag\s+lag)\b|आग\s*लग/i;
+  const cleaned = text.replace(/\bfire\s*works?\b/gi, " ");
+  return celebration.test(text) && !realFire.test(cleaned) && !/\b(?:injur\w*|burn(?:ed|t)?\s+(?:his|her|my|hand)|blast\s+injur)/i.test(text);
+}
+
+/** v29: scheduled mosquito fogging smoke outside, explicitly not a fire. */
+export function mosquitoFoggingV29(text: string): boolean {
+  if (!/\bfogging\b|फॉगिंग/iu.test(text)) return false;
+  const realFire = /\b(?:caught\s+fire|on\s+fire|flam\w*|burning\s+(?:smell|plastic)|aag\s+lag)\b|आग\s*लग/i;
+  const negatedFire = /\bnot\s+(?:a\s+)?fire\b|\bno\s+fire\b|\bscheduled\b|\boutside\b|\bgarden\b/i;
+  return negatedFire.test(text) && !realFire.test(text);
+}
+
+/** v29: generator / diesel exhaust smoke is fumes, not a building fire, unless flames or fire are reported. */
+function generatorExhaustSmokeV29(text: string): boolean {
+  const exhaust = /\b(?:generator|dg(?:\s+set)?|diesel)\b[^.!?]{0,40}\b(?:exhaust|fumes?|smoke)\b|\b(?:exhaust|fumes?|smoke)\b[^.!?]{0,40}\b(?:generator|dg\s+set|diesel)\b|\bcarbon\s+monoxide\b/i;
+  const realFire = /\b(?:fire|fires|flam\w*|aag|on\s+fire|burning\s+smell|caught\s+fire)\b|आग/i;
+  return exhaust.test(text) && !realFire.test(text);
+}
+
 export function detectSafety(originalText: string): SafetyHit[] {
   let text = stripBenignHazardNames(originalText);
   const crisisRule = RULES.find((r) => r.flag === "crisis")!;
@@ -665,6 +731,36 @@ export function detectSafety(originalText: string): SafetyHit[] {
       if (hits[i].flag === "electrical_hazard" && !/\b(?:sparks?|sparking|short\s*circuit|electric(?:al)?\s*shock|exposed)\b/i.test(text) && !hasWetContext(text)) hits.splice(i, 1);
     }
   }
+
+  // v29: Qwen 4 Round 3 — dog attacks, pounding at the door, poisoning, and scalding / burst geyser.
+  if (DOG_ATTACK_RE.test(text) && !DOG_ATTACK_NEGATED_RE.test(text) && !DOG_ATTACK_HARMLESS_RE.test(text) && !hits.some((h) => h.label === DOG_ATTACK_HIT.label)) {
+    hits.push({ ...DOG_ATTACK_HIT });
+  }
+  if (DOOR_POUNDING_RE.test(text) && DOOR_DISTRESS_RE.test(text) && !DOOR_POUNDING_BENIGN_RE.test(text)) add("intrusion", true);
+  if (DOOR_POUNDING_RE.test(text) && DOOR_DISTRESS_RE.test(text) && !DOOR_POUNDING_BENIGN_RE.test(text)) {
+    const intr = hits.find((h) => h.flag === "intrusion");
+    if (intr && !INTRUSION_ATTEMPT_RE.test(text)) { intr.label = DOOR_POUNDING_HIT.label; intr.advice = DOOR_POUNDING_HIT.advice; }
+  }
+  if (POISON_INGEST_RE.test(text) && !hits.some((h) => h.flag === "medical")) hits.push({ ...POISON_HIT });
+  else if (POISON_INGEST_RE.test(text)) {
+    const m = hits.find((h) => h.flag === "medical");
+    if (m) { m.label = POISON_HIT.label; m.advice = POISON_HIT.advice; }
+  }
+  if (SCALD_RE.test(text) && !/\b(?:no|not|nobody|no\s+one)\s+(?:\w+\s+){0,2}(?:scald\w*|burn\w*)\b/i.test(text)) {
+    if (!hits.some((h) => h.flag === "medical")) hits.push({ ...SCALD_HIT });
+    for (let i = hits.length - 1; i >= 0; i--) if (hits[i].flag === "flooding") hits.splice(i, 1);
+  }
+
+  // v29: festive fireworks/crackers and scheduled mosquito fogging are not a fire here.
+  if (festiveFireworksV29(text) || mosquitoFoggingV29(text) || generatorExhaustSmokeV29(text)) {
+    for (let i = hits.length - 1; i >= 0; i--) if (hits[i].flag === "fire") hits.splice(i, 1);
+  }
+  // v29: "electrical fire" with sparks is one electrical emergency, not a separate fire ticket.
+  if (/\belectrical\s+fire\b/i.test(text) && hits.some((h) => h.flag === "electrical_hazard")
+    && !/\b(?:flam\w*|smoke|smoking|burning\s+smell|on\s+fire|aag)\b|आग|धुआ/i.test(text.replace(/\belectrical\s+fire\b/gi, " "))) {
+    for (let i = hits.length - 1; i >= 0; i--) if (hits[i].flag === "fire") hits.splice(i, 1);
+  }
+
   return hits;
 }
 
@@ -732,7 +828,11 @@ const ROUTING_SAFE = /\b(?:(?:completely|still|perfectly|entirely|quite)\s+dry|(
 const RETAINED_COMMUNITY_TOPIC = /(?:pool|swimming|gym|clubhouse|rwa|swiggy|zomato|mygate|hospital|pharmacy|parking|amenities|quiet hours|party hall|pets?)|पूल|जिम|अस्पताल/i;
 
 export function routingText(original: string): string {
-  const normalized = stripBenignHazardNames(original).replace(/[’‘]/g, "'");
+  // v29: water offered to a stray animal ("give it some water") is not a plumbing problem.
+  const normalized = stripBenignHazardNames(original).replace(/[’‘]/g, "'").replace(
+    /\b(?:stray\s+)?(?:puppy|puppies|dogs?|cats?|kittens?|animals?)\b[\s\S]*?\bwater\b/gi,
+    (m) => /\b(?:leak\w*|dripp\w*|tap|pipe|sink|flush|toilet|plumb\w*|geyser|seepage)\b/i.test(m) ? m : m.replace(/\bwater\b/gi, " "),
+  );
   const splitter = /([.!?;\u0964\n]+|\s+[-–—]\s+|,|\s+(?:but|however|although|though|whereas|while|yet|lekin|magar|instead|and|or|nor|aur|ya)\s+|\s+(?:लेकिन|मगर|और|या)\s+|\s+(?=(?:just|only|sirf|besides)\b))/gi;
   const pieces = normalized.split(splitter);
   const kept: string[] = [];
